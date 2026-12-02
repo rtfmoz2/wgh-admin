@@ -4,7 +4,7 @@
   // Same origin: the server hosts this bundle next to /api, so no
   // absolute URL and no CORS workaround (unlike the spike).
   const API = "";
-  const TABS = ["results", "builds", "inventory", "run", "status"];
+  const TABS = ["library", "results", "builds", "inventory", "run", "status"];
 
   let tab = "results";
   let kind = "", host = "", edition = "";
@@ -112,7 +112,14 @@
     {/each}
   </aside>
   <div class="content">
-    {#if tab === "results"}
+    {#if tab === "library"}
+      <h2>Library</h2>
+      <p>Pick a lane or an edition to filter Results.</p>
+      {#each byHost as [h, rows] (h)}
+        <div class="host">{h}</div>
+        <ul class="library">{#each rows as r (r.host + "/" + r.edition)}<li><a on:click={() => pick(r.host, r.edition)}>{r.edition} ({r.n})</a></li>{/each}</ul>
+      {/each}
+    {:else if tab === "results"}
       <h2>Results</h2>
       {#if seriesErr}<div class="refused">{seriesErr}</div>{/if}
       <form class="filters" on:submit|preventDefault={refilter}>
