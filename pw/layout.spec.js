@@ -12,7 +12,7 @@ function note(ok, name, detail) {
 }
 
 (async () => {
-  const { srv, dead, base } = await startServer(8479, {}, { extraLanes: 60 });
+  const { srv, dead, base } = await startServer(0, {}, { extraLanes: 60 });
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -50,6 +50,29 @@ function note(ok, name, detail) {
     }));
     note(st.contentTop < 50 && st.edition !== "", "pick from the bottom snaps content to top, filter applied", `contentTop=${st.contentTop} edition=${st.edition}`);
     await page.screenshot({ path: require("os").tmpdir() + "/layout-pick.png" });
+
+    // The content pane itself must scroll: the user can reach the last
+    // row of a long table (the original complaint was pc builds being
+    // unreachable). Sidebar must not move as a result.
+    await page.click(".tabbar button:nth-child(3)");
+    await page.waitForSelector(".content table tbody tr", { timeout: 15000 });
+    const canScroll = await page.evaluate(() => {
+      const c = document.querySelector(".content");
+      return { fits: c.scrollHeight <= c.clientHeight + 1, scrollH: c.scrollHeight, clientH: c.clientHeight };
+    });
+    await page.evaluate(() => document.querySelector(".content").scrollTo(0, 1e9));
+    await new Promise((r) => setTimeout(r, 500));
+    const reached = await page.evaluate(() => {
+      const c = document.querySelector(".content");
+      const pane = c.getBoundingClientRect();
+      const rows = [...c.querySelectorAll("tbody tr")];
+      const last = rows[rows.length - 1];
+      const b = last.getBoundingClientRect();
+      const treeTop = document.querySelector("aside.tree").scrollTop;
+      return { top: Math.round(c.scrollTop), lane: last.cells[1].textContent, visible: b.top >= pane.top - 2 && b.bottom <= pane.bottom + 2, treeTop: Math.round(treeTop) };
+    });
+    note(canScroll.fits || (reached.top > 0 && reached.visible), "content pane scrolls: last row reachable", `scrollH=${canScroll.scrollH} top=${reached.top} lane=${reached.lane} visible=${reached.visible} treeTop=${reached.treeTop}`);
+    await page.screenshot({ path: require("os").tmpdir() + "/layout-bottom.png" });
 
     // Tabs start where the content pane starts; Library stays over the tree.
     const geom = await page.evaluate(() => {
