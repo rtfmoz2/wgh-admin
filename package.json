@@ -11,7 +11,7 @@
     "test": "node --test server/server.test.js",
     "build-frontend": "npm --prefix frontend run build",
     "test:ui": "node pw/runner.spec.js && node pw/layout.spec.js",
-    "clean": "rm -rf ${TMPDIR:-/tmp}/wgh-admin-* ${TMPDIR:-/tmp}/shake-*.png ${TMPDIR:-/tmp}/play-*.png"
+    "clean": "rm -rf ${TMPDIR:-/tmp}/wgh-admin-* ${TMPDIR:-/tmp}/shake-*.png ${TMPDIR:-/tmp}/play-*.png ${TMPDIR:-/tmp}/wgh-admin-video"
   },
   "dependencies": {
     "better-sqlite3": "^12.2.0"
