@@ -14,12 +14,23 @@ function note(ok, name, detail) {
 (async () => {
   const { srv, dead, base } = await startServer(0, {}, { extraLanes: 60 });
   const browser = await chromium.launch();
+  const videoDir = require("os").tmpdir() + "/wgh-admin-video";
+  require("fs").mkdirSync(videoDir, { recursive: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    // Video of the whole pass: the hallway-test artifact. A human
+    // watching this 60-second clip is the usability gate no assertion
+    // can replace; the final line says where it landed.
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, recordVideo: { dir: videoDir } });
     const errs = [];
     page.on("pageerror", (e) => errs.push("pageerror: " + String(e).slice(0, 150)));
     await page.goto(base + "/", { waitUntil: "domcontentloaded", timeout: 20000 });
     await page.waitForSelector("aside.tree li a", { timeout: 15000 });
+
+    // Phantom-platform regression: the fixture now carries empty
+    // host/edition rows shaped like the lab's own Go tests. The tree
+    // must show only real base lanes — never an empty group.
+    const groups = await page.$$eval("aside.tree .host", (els) => els.map((e) => e.textContent.trim()));
+    note(groups.length > 0 && groups.every((g) => g && g !== "(local)"), "tree has no phantom group", groups.slice(0, 6).join(","));
 
     // Library label exists and is not a tab: clicking changes nothing.
     const label = page.locator(".tabbar .tablabel");
@@ -29,6 +40,23 @@ function note(ok, name, detail) {
     await page.waitForTimeout(500);
     const after = await page.evaluate(() => location.href);
     note(before === after, "library label is not clickable", "no navigation, no content change");
+
+    // Panes scroll independently: a real wheel gesture over the
+    // sidebar must move the sidebar, never the page or the content.
+    // (Programmatic scrollTop can't catch scroll-chaining; the wheel can.)
+    await page.evaluate(() => document.querySelector("aside.tree").scrollTo(0, 0));
+    await new Promise((r) => setTimeout(r, 300));
+    const box = await page.locator("aside.tree").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 240);
+    await new Promise((r) => setTimeout(r, 500));
+    const wheeled = await page.evaluate(() => ({
+      treeTop: Math.round(document.querySelector("aside.tree").scrollTop),
+      pageY: Math.round(window.scrollY),
+      contentTop: Math.round(document.querySelector(".content").scrollTop || 0),
+    }));
+    const headerBox = await page.locator(".content h2, .content table").first().boundingBox().catch(() => null);
+    note(wheeled.treeTop > 100 && wheeled.pageY === 0 && wheeled.contentTop === 0 && !!headerBox && headerBox.y >= 0 && headerBox.y < 900, "wheel over tree scrolls only the tree; content stays in view", `treeTop=${wheeled.treeTop} pageY=${wheeled.pageY} contentTop=${wheeled.contentTop}`);
 
     // Panes scroll independently: sidebar to the very bottom must not
     // move the page at all (that was the bug: the whole site scrolled).
@@ -94,8 +122,11 @@ function note(ok, name, detail) {
 
     const unexpected = errs.filter((e) => true);
     note(unexpected.length === 0, "no page errors", unexpected.slice(0, 3).join(" | ") || "clean");
+    await page.close();
     const failed = results.filter((r) => !r.ok);
     console.log(`\n${results.length - failed.length}/${results.length} passed`);
+    const vids = require("fs").readdirSync(videoDir).filter((f) => f.endsWith(".webm"));
+    if (vids.length) console.log("watch the recording: " + videoDir + "/" + vids[0]);
     process.exit(failed.length ? 1 : 0);
   } finally {
     await browser.close().catch(() => {});

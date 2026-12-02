@@ -14,6 +14,15 @@ Read in this order:
    assertions the page depends on (inventory states and sizes, the
    no-phantom-host tree rule, the command allowlist, an HTTP
    round-trip on an ephemeral port).
+4. `pw/` — Playwright specs against a stub lab (real browser, real
+   server, fake lab): `runner.spec.js` walks the whole command loop
+   (preview → start → running pill → second-start refusal → stop),
+   `layout.spec.js` walks the app-shell contract (independent scroll
+   regions, snap-to-top, tab alignment, no-overflow mobile). Written
+   as *user tasks with perceptual invariants* (the scrolled-to content
+   is actually in the viewport), not element-exists checks — plus a
+   `no page errors` tripwire and a video recording printed at the end
+   for the human hallway-test watch.
 
 Conventions:
 

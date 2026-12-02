@@ -17,8 +17,10 @@ function note(ok, name, detail) {
   // Ephemeral port: parallel or leftover servers can never collide.
   const { fx, srv, dead, base: B } = await startServer(0);
   const browser = await chromium.launch();
+  const videoDir = require("os").tmpdir() + "/wgh-admin-video";
+  require("fs").mkdirSync(videoDir, { recursive: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, recordVideo: { dir: videoDir } });
     const errs = [];
     page.on("pageerror", (e) => errs.push("pageerror: " + String(e).slice(0, 150)));
     page.on("console", (m) => { if (m.type() === "error") errs.push("console: " + m.text().slice(0, 150)); });
@@ -73,6 +75,9 @@ function note(ok, name, detail) {
     // console errors, so they don't count here. Anything else does.
     note(unexpected.length === 0, "no unexpected page errors", unexpected.slice(0, 3).join(" | ") || "clean");
     await page.screenshot({ path: process.env.PW_SHOTS ? process.env.PW_SHOTS + "/shake-idle.png" : require("os").tmpdir() + "/shake-idle.png" });
+    await page.close();
+    const vids = require("fs").readdirSync(videoDir).filter((f) => f.endsWith(".webm"));
+    if (vids.length) console.log("watch the recording: " + videoDir + "/" + vids[0]);
   } finally {
     await browser.close().catch(() => {});
     srv.kill("SIGKILL");

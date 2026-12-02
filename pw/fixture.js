@@ -32,6 +32,11 @@ function fixture({ extraLanes = 0 } = {}) {
   const res = db.prepare("INSERT INTO results(run, time, kind, test, suite, host, edition, result) VALUES (?,?,?,?,?,?,?,?)");
   res.run(r1, "2026-12-01T09:00:00+11:00", "lab", "3.2.3", "connect", "mac", "ed-a", "pass");
   res.run(r1, "2026-12-01T09:00:00+11:00", "lab", "3.2.4", "connect", "hv1", "ed-b", "pass");
+  // Degenerate rows, shaped like the real DB: the lab's own Go tests
+  // record empty host/edition. The tree must never turn these into a
+  // phantom platform (that bug shipped once already).
+  res.run(r1, "2026-12-01T09:00:00+11:00", "go", "TestSomething", "", "mac", "", "pass");
+  res.run(r1, "2026-12-01T09:00:00+11:00", "go", "TestElse", "", "", "", "fail");
   db.close();
   const bin = path.join(root, "wgh-lab");
   fs.writeFileSync(bin, "#!/bin/sh\nlog=\"$WGH_ADMIN_STUB_LOG\"\necho \"stub got: $*\" >>\"$log\"\ncase \" $* \" in\n*\" stop \"*) echo \"stub stop: $*\" >>\"$log\"; exit 0;;\n*\" -dry-run \"*) echo \"stub preview: $*\"; exit 0;;\n*) echo \"stub run: $*\" >>\"$log\"; exec sleep 60;;\nesac\n");
