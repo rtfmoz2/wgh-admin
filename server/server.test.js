@@ -115,3 +115,83 @@ test("HTTP: health + series + inventory round-trip on an ephemeral port", async 
     await new Promise((resolve) => srv.close(resolve));
   }
 });
+
+// Runner tests: a stub lab binary (sleep for commands, instant ok for
+// stop/-dry-run) so no test ever touches the real lab.
+function stubLabBin() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wgh-admin-stub-"));
+  const bin = path.join(dir, "wgh-lab");
+  fs.writeFileSync(bin, "#!/bin/sh\nlog=\"$WGH_ADMIN_STUB_LOG\"\ncase \" $* \" in\n*\" stop \"*) echo \"stub stopped$1\" >>\"$log\"; exit 0;;\n*\" -dry-run \"*) echo \"stub preview: $*\" >>\"$log\"; exit 0;;\n*) echo \"stub run: $*\" >>\"$log\"; exec sleep 60;;\nesac\n");
+  fs.chmodSync(bin, 0o755);
+  return { dir, bin, log: path.join(dir, "stub.log") };
+}
+
+async function runnerServer(t) {
+  const fx = fixtureLab();
+  const stub = stubLabBin();
+  process.env.RESULTS_DB = fx.dbFile;
+  process.env.WGH_VMS = fx.vms;
+  process.env.WGH_LAB_BIN = stub.bin;
+  process.env.WGH_ADMIN_STUB_LOG = stub.log;
+  S.closeDbs();
+  // Reap any leftover from an earlier test through the real stop path.
+  const srv = S.createServer();
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  t.after(async () => {
+    try {
+      await fetch(base + "/api/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: S.getToken(), force: true }) });
+    } catch { /* already idle */ }
+    S.closeDbs();
+    await new Promise((resolve) => srv.close(resolve));
+  });
+  const token = S.getToken();
+  assert.ok(token && token.length >= 16, "startup token exists");
+  return { base, token, stub };
+}
+
+const post = (base, p, body) =>
+  fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+test("actions refuse non-POST and bad tokens", async (t) => {
+  const { base, token } = await runnerServer(t);
+  let r = await fetch(base + "/api/start");
+  assert.equal(r.status, 405);
+  r = await post(base, "/api/start", { command: "run" });
+  assert.equal(r.status, 403);
+  r = await post(base, "/api/start", { command: "run", token: "wrong" });
+  assert.equal(r.status, 403);
+  r = await post(base, "/api/stop", { token });
+  assert.equal(r.status, 200);
+  assert.match((await r.json()).msg, /no run is under way/);
+});
+
+test("start runs the command, second start names it, stop ends it", async (t) => {
+  const { base, token, stub } = await runnerServer(t);
+  let r = await post(base, "/api/start", { command: "run", only: "ed-a", token });
+  assert.equal(r.status, 200);
+  assert.match((await r.json()).started, /wgh-lab run -only ed-a/);
+  r = await fetch(base + "/api/state");
+  assert.match((await r.json()).running.display, /wgh-lab run/);
+  r = await post(base, "/api/start", { command: "check", token });
+  assert.equal(r.status, 409);
+  assert.match((await r.json()).error, /is running/);
+  r = await post(base, "/api/stop", { token });
+  assert.equal(r.status, 200);
+  assert.match((await r.json()).msg, /asked|no run/);
+  const log = fs.readFileSync(stub.log, "utf8");
+  assert.ok(log.includes("stub run: run -only ed-a"), "stub lab saw the start:\n" + log);
+  r = await post(base, "/api/stop", { token, force: true });
+  assert.equal(r.status, 200);
+  r = await fetch(base + "/api/state");
+  assert.equal((await r.json()).running, null);
+});
+
+test("start refuses unknown commands with 400, before spawning", async (t) => {
+  const { base, token } = await runnerServer(t);
+  const r = await post(base, "/api/start", { command: "rm -rf", token });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /unknown command/);
+  const st = await (await fetch(base + "/api/state")).json();
+  assert.equal(st.running, null);
+});
