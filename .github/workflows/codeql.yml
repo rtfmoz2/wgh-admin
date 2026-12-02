@@ -14,8 +14,19 @@ name: "CodeQL Advanced"
 on:
   push:
     branches: [ "main" ]
+    # Docs-only churn (site source, specs, prose) needs no new scan.
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - 'mkdocs.yml'
+      - 'requirements-docs.txt'
   pull_request:
     branches: [ "main" ]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - 'mkdocs.yml'
+      - 'requirements-docs.txt'
   schedule:
     - cron: '28 7 * * 3'
 
@@ -39,6 +50,11 @@ jobs:
       actions: read
       contents: read
 
+    # Languages actually in this repo: plain JavaScript (Node server in
+    # server/, Svelte frontend in frontend/src/) and the Actions
+    # workflows themselves. Nothing is compiled (Node runs the source,
+    # the Svelte bundle is built artifact, gitignored), so both use
+    # build-mode none. No other CodeQL language applies here.
     strategy:
       fail-fast: false
       matrix:
