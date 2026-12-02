@@ -25,6 +25,7 @@ files it writes.
 - `npm test` — server suite (offline, seconds).
 - `npm start` — serve on 8470 (`PORT` overrides).
 - `npm run build-frontend` — build the Svelte app into `frontend/dist`.
+- `npm run clean` — remove test fixtures and screenshots from the temp dir.
 - `sh tools/docs.sh build` — build this site into `site/`.
 
 Environment (all optional, with this-Mac defaults):
