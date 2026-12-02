@@ -129,7 +129,7 @@
     {:else if tab === "inventory"}
       <h2>Inventory</h2>
       <form class="filters" on:submit|preventDefault={loadTab}>
-        <label>-only <input size="24" bind:value={invOnly} on:input={loadTab} placeholder="debian-13-*,hv1/*-cloud" /></label>
+        <label>Filter: <input size="24" bind:value={invOnly} on:input={loadTab} placeholder="debian-13-*,hv1/*-cloud" /></label>
       </form>
       <p>{readyCount} of {inv.length} base images are ready.</p>
       <table><thead><tr><th>Edition</th><th>Lane</th><th>OS</th><th>Arch</th><th>State</th><th>Made</th><th>Tested</th><th>Install</th><th>Size</th><th>PID</th></tr></thead>
