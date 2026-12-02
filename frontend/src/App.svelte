@@ -69,12 +69,12 @@
 </script>
 
 <header class="top"><span class="logo">wgh-admin <span>svelte spike</span></span><span class="sp"></span><span class:pill={true} class:live={pill !== "idle"}>{pill}</span></header>
-<div class="tabbar">{#each TABS as t}<button class:on={tab === t} on:click={() => { tab = t; loadTab(); }}>{t[0].toUpperCase() + t.slice(1)}</button>{/each}</div>
+<div class="tabbar">{#each TABS as t (t)}<button class:on={tab === t} on:click={() => { tab = t; loadTab(); }}>{t[0].toUpperCase() + t.slice(1)}</button>{/each}</div>
 <div class="main">
   <aside class="tree">
-    {#each byHost as [h, rows]}
+    {#each byHost as [h, rows] (h)}
       <div class="host">{h}</div>
-      <ul>{#each rows as r}<li><a on:click={() => pick(r.host, r.edition)}>{r.edition} ({r.n})</a></li>{/each}</ul>
+      <ul>{#each rows as r (r.host + "/" + r.edition)}<li><a on:click={() => pick(r.host, r.edition)}>{r.edition} ({r.n})</a></li>{/each}</ul>
     {/each}
   </aside>
   <div class="content">
@@ -87,20 +87,20 @@
         <label>Edition <input size="16" bind:value={edition} on:input={refilter} /></label>
       </form>
       <table><thead><tr><th>Kind</th><th>Test</th><th>Host</th><th>Edition</th><th>Rows</th><th>Pass</th><th>Fail</th><th>Last</th></tr></thead>
-      <tbody>{#each series as s}<tr><td>{s.kind}</td><td>{s.test}</td><td>{s.host}</td><td>{s.edition}</td><td class="num">{s.n}</td><td class="num">{s.passes}</td><td class="num">{s.fails}</td><td>{s.last_time}</td></tr>{/each}</tbody></table>
+      <tbody>{#each series as s (s.kind + "/" + s.test + "/" + s.host + "/" + s.edition)}<tr><td>{s.kind}</td><td>{s.test}</td><td>{s.host}</td><td>{s.edition}</td><td class="num">{s.n}</td><td class="num">{s.passes}</td><td class="num">{s.fails}</td><td>{s.last_time}</td></tr>{/each}</tbody></table>
     {:else if tab === "builds"}
       <h2>Builds</h2>
       <table><thead><tr><th>Host</th><th>Edition</th><th>Arch</th><th>Result</th><th>Made</th><th class="num">Secs</th><th>Time</th></tr></thead>
-      <tbody>{#each builds as b}<tr><td>{b.host}</td><td>{b.edition}</td><td>{b.arch}</td><td>{b.result}</td><td>{b.made}</td><td class="num">{b.seconds}</td><td>{b.time}</td></tr>{/each}</tbody></table>
+      <tbody>{#each builds as b (b.host + "/" + b.edition + "/" + b.time)}<tr><td>{b.host}</td><td>{b.edition}</td><td>{b.arch}</td><td>{b.result}</td><td>{b.made}</td><td class="num">{b.seconds}</td><td>{b.time}</td></tr>{/each}</tbody></table>
     {:else if tab === "inventory"}
       <h2>Inventory (native — no lab call)</h2>
       <p>{readyCount} of {inv.length} base images are ready.</p>
       <table><thead><tr><th>Edition</th><th>Lane</th><th>OS</th><th>Arch</th><th>State</th><th>Made</th><th>Tested</th><th>Install</th><th>Size</th><th>PID</th></tr></thead>
-      <tbody>{#each inv as r}<tr><td>{r.edition}</td><td>{r.lane}</td><td>{r.os}</td><td>{r.arch}</td><td>{r.state}</td><td>{r.made}</td><td>{r.tested}</td><td>{r.install}</td><td class="num">{r.size}</td><td class="num">{r.pid || "-"}</td></tr>{/each}</tbody></table>
+      <tbody>{#each inv as r (r.lane + "/" + r.edition)}<tr><td>{r.edition}</td><td>{r.lane}</td><td>{r.os}</td><td>{r.arch}</td><td>{r.state}</td><td>{r.made}</td><td>{r.tested}</td><td>{r.install}</td><td class="num">{r.size}</td><td class="num">{r.pid || "-"}</td></tr>{/each}</tbody></table>
     {:else if tab === "run"}
       <h2>Run</h2>
       <form class="filters" on:submit|preventDefault={doPreview}>
-        <label>Command <select bind:value={command}>{#each ["build", "run", "check", "connect", "smoke", "lifecycle"] as c}<option>{c}</option>{/each}</select></label>
+        <label>Command <select bind:value={command}>{#each ["build", "run", "check", "connect", "smoke", "lifecycle"] as c (c)}<option>{c}</option>{/each}</select></label>
         <label>-only <input size="24" bind:value={only} placeholder="debian-13-*" /></label>
         <label><input type="checkbox" bind:checked={keep} /> -keep</label>
         <label><input type="checkbox" bind:checked={force} /> -force</label>
@@ -112,7 +112,7 @@
     {:else if tab === "status"}
       <h2>Status: recent runs</h2>
       <table><thead><tr><th>ID</th><th>Kind</th><th>Started</th><th>Command</th><th>Dir</th></tr></thead>
-      <tbody>{#each runs as r}<tr><td class="num">{r.id}</td><td>{r.kind}</td><td>{r.started}</td><td>{r.command}</td><td>{r.dir}</td></tr>{/each}</tbody></table>
+      <tbody>{#each runs as r (r.id)}<tr><td class="num">{r.id}</td><td>{r.kind}</td><td>{r.started}</td><td>{r.command}</td><td>{r.dir}</td></tr>{/each}</tbody></table>
     {/if}
   </div>
 </div>
