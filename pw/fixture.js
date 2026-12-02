@@ -51,6 +51,7 @@ async function startServer(port, envExtra = {}, fixtureOpts) {
     RESULTS_DB: fx.dbFile,
     WGH_VMS: fx.vms,
     WGH_LAB_BIN: fx.bin,
+    WGH_LAB_CONFIG: fx.root, // no plan.yaml here: specs stay hermetic, inventory disk-only
     WGH_ADMIN_STUB_LOG: fx.log,
     PORT: String(port),
     ...envExtra,

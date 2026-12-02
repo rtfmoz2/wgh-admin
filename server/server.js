@@ -259,6 +259,54 @@ async function checkAction(req, res) {
 // > failed ("checked: FAIL…") > unchecked (disk present) > missing.
 // ---------------------------------------------------------------------------
 
+/**
+ * Where the lab keeps its configuration (mirrors the lab's own
+ * convention: `$WGH_LAB_CONFIG` overrides, else `~/.wgh-lab/config`).
+ * Reading the plan is how the inventory knows every base the plan
+ * names — including ones with no folder on disk yet, which `wgh-lab
+ * list` reports as missing.
+ */
+const labConfigDir = () => process.env.WGH_LAB_CONFIG || path.join(process.env.HOME || "", ".wgh-lab", "config");
+
+/**
+ * Every base the plan names, as {lane, edition}: the top-level `bases:`
+ * list is this Mac's lane, each host's `bases:` list is that host's lane
+ * (only lanes this server knows — see LANES). Null when the plan can't
+ * be read, and the inventory stays disk-only as before.
+ */
+function planExpected() {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(labConfigDir(), "plan.yaml"), "utf8");
+  } catch {
+    return null;
+  }
+  const out = [];
+  const seen = new Set();
+  const add = (lane, edition) => {
+    if (!LANES[lane] || !edition) return;
+    const k = lane + "/" + edition;
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push({ lane, edition });
+  };
+  let top = "";
+  let host = "";
+  let inBases = false;
+  for (const line of text.split("\n")) {
+    if (!line.trim() || line.trimStart().startsWith("#")) continue;
+    const indent = line.match(/^ */)[0].length;
+    const t = line.trim();
+    if (indent === 0 && t.endsWith(":")) { top = t.slice(0, -1); host = ""; inBases = false; continue; }
+    if (top === "bases" && t.startsWith("- ")) { add("mac", t.slice(2).trim().split(/\s+/)[0]); continue; }
+    if (top !== "hosts") continue;
+    if (indent === 2 && t.endsWith(":")) { host = t.slice(0, -1); inBases = false; continue; }
+    if (host && indent === 4) { inBases = t === "bases:"; continue; }
+    if (inBases && t.startsWith("- ")) add(host, t.slice(2).trim().split(/\s+/)[0]);
+  }
+  return out;
+}
+
 /** Read one base's `info` file into {field: value}. Missing file -> {}. */
 function infoFields(dir) {
   const fields = {};
@@ -382,6 +430,32 @@ function inventory(only) {
         install: info["install minutes"] ? info["install minutes"] + " min" : "-",
         size: size || "-",
         pid: buildPid,
+      });
+    }
+  }
+  // The plan names every base; the disk only has the made ones. Any
+  // plan entry with no folder (or a folder with no info, like a build
+  // that never wrote one) is missing — `wgh-lab list` shows it as a
+  // missing row, so the inventory does too. Folders on disk that the
+  // plan no longer names stay visible as orphans.
+  const expected = planExpected();
+  if (expected) {
+    const have = new Set(rows.map((r) => (r.lane === "mac" ? r.edition : r.lane + "/" + r.edition)));
+    for (const { lane, edition } of expected) {
+      const key = lane === "mac" ? edition : lane + "/" + edition;
+      if (have.has(key) || !matchOnly(edition, key, only)) continue;
+      have.add(key);
+      rows.push({
+        edition,
+        lane,
+        os: LANES[lane].os,
+        arch: LANES[lane].arch,
+        state: "missing",
+        made: "",
+        tested: "-",
+        install: "-",
+        size: "-",
+        pid: 0,
       });
     }
   }
