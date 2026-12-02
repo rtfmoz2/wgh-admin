@@ -598,7 +598,9 @@ files it writes.</p>
 <ul>
 <li><code>RESULTS_DB</code> — results database (read-only open).</li>
 <li><code>WGH_VMS</code> — lab state root (base folders, locks).</li>
-<li><code>WGH_LAB_BIN</code> — the <code>wgh-lab</code> binary for command and control.</li>
+<li><code>WGH_LAB_BIN</code> — the <code>wgh-lab</code> binary for command and control
+  (looked up on <code>PATH</code> by default; must resolve or starts will fail
+  with a clear error).</li>
 <li><code>PORT</code> — listen port.</li>
 </ul>
 <p>Working rules live in <code>PROMPT.md</code> (local-only file): one task at a

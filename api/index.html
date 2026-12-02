@@ -524,8 +524,8 @@
 <td>Builds table (latest 20)</td>
 </tr>
 <tr>
-<td><code>/api/inventory</code></td>
-<td>Native <code>wgh-lab list</code>: every base with state/made/tested/install/size/pid</td>
+<td><code>/api/inventory?only=</code></td>
+<td>Native <code>wgh-lab list</code>: every base with state/made/tested/install/size/pid, narrowed by comma-separated globs (<code>debian-13-*</code>, <code>hv1/*-cloud</code>, <code>?</code> for one char; a bare word matches anywhere, so <code>debian</code> finds every debian base) — the lab's own <code>list</code> has no <code>-only</code>, so this filter lives here</td>
 </tr>
 <tr>
 <td><code>/api/runs</code></td>
