@@ -7,16 +7,9 @@ const { spawn, execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-let playwright;
-try {
-  playwright = require("playwright");
-} catch {
-  // Shakedown-only: reuse the spike bench's install, no new dependency.
-  playwright = require("/Users/rtfmoz/github/wgh-admin-spikes/pw/node_modules/playwright");
-}
-const { chromium } = playwright;
+const { chromium } = require("playwright");
 
-const ROOT = "/Users/rtfmoz/github/wgh-admin";
+const ROOT = path.join(__dirname, "..");
 const Better = require(ROOT + "/node_modules/better-sqlite3");
 
 function fixture() {
@@ -36,7 +29,7 @@ function fixture() {
   res.run(r1, "2026-12-01T09:00:00+11:00", "lab", "3.2.3", "connect", "mac", "ed-a", "pass");
   db.close();
   const bin = path.join(root, "wgh-lab");
-  fs.writeFileSync(bin, "#!/bin/sh\nlog=\"$WGH_ADMIN_STUB_LOG\"\necho \"stub got: $*\" >>\"$log\"\ncase \" $* \" in\n*\" stop \"*) exit 0;;\n*\" -dry-run \"*) echo \"stub preview: $*\"; exit 0;;\n*) exec sleep 60;;\nesac\n");
+  fs.writeFileSync(bin, "#!/bin/sh\nlog=\"$WGH_ADMIN_STUB_LOG\"\ncase \" $* \" in\n*\" stop \"*) echo \"stub stop: $*\" >>\"$log\"; exit 0;;\n*\" -dry-run \"*) echo \"stub preview: $*\"; exit 0;;\n*) echo \"stub run: $*\" >>\"$log\"; exec sleep 60;;\nesac\n");
   fs.chmodSync(bin, 0o755);
   return { root, vms, dbFile, bin, log: path.join(root, "stub.log") };
 }
@@ -87,7 +80,7 @@ function note(ok, name, detail) {
     await page.waitForTimeout(2500);
     const pill = await page.locator("header.top .pill").textContent();
     note(/wgh-lab run/.test(pill), "pill names running command", pill.trim());
-    await page.screenshot({ path: "shots/shake-running.png" });
+    await page.screenshot({ path: process.env.PW_SHOTS ? process.env.PW_SHOTS + "/shake-running.png" : require("os").tmpdir() + "/shake-running.png" });
 
     // second start refused naming what's running
     await page.click(".content form button.action[type=button], .content button.action[type=button]");
@@ -110,9 +103,13 @@ function note(ok, name, detail) {
 
     // stub saw the whole conversation
     const log = fs.existsSync(fx.log) ? fs.readFileSync(fx.log, "utf8") : "";
-    note(log.includes("stub run: run -dry-run") === false && /stub run: run /.test(log) && log.includes("stop"), "stub lab saw start + stop", JSON.stringify(log.trim().split("\n")));
-    note(errs.length === 0, "no page errors", errs.slice(0, 3).join(" | ") || "clean");
-    await page.screenshot({ path: "shots/shake-idle.png" });
+    note(/stub run: run -only ed-a/.test(log) && /stub stop: stop/.test(log), "stub lab saw start + stop", JSON.stringify(log.trim().split("\n")));
+    const unexpected = errs.filter((e) => !/ 40[359] \(/.test(e) && !/status of 40[359]/.test(e));
+    // Deliberate negative tests (bad token, second start, GET instead of
+    // POST) produce 403/409/405 responses; the browser logs those as
+    // console errors, so they don't count here. Anything else does.
+    note(unexpected.length === 0, "no unexpected page errors", unexpected.slice(0, 3).join(" | ") || "clean");
+    await page.screenshot({ path: process.env.PW_SHOTS ? process.env.PW_SHOTS + "/shake-idle.png" : require("os").tmpdir() + "/shake-idle.png" });
   } finally {
     await browser.close().catch(() => {});
     srv.kill("SIGKILL");

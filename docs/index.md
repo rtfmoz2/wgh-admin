@@ -31,7 +31,9 @@ Environment (all optional, with this-Mac defaults):
 
 - `RESULTS_DB` — results database (read-only open).
 - `WGH_VMS` — lab state root (base folders, locks).
-- `WGH_LAB_BIN` — the `wgh-lab` binary for command and control.
+- `WGH_LAB_BIN` — the `wgh-lab` binary for command and control
+  (looked up on `PATH` by default; must resolve or starts will fail
+  with a clear error).
 - `PORT` — listen port.
 
 Working rules live in `PROMPT.md` (local-only file): one task at a

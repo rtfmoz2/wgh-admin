@@ -45,8 +45,11 @@ function closeDbs() {
 /** Root of the lab's on-disk state (base folders, locks, results.db). */
 const vmRoot = () => process.env.WGH_VMS || `${process.env.HOME}/.cache/wgh-vms`;
 
-/** The wgh-lab binary to shell out to for command and control. */
-const labBin = () => process.env.WGH_LAB_BIN || "/Users/rtfmoz/github/wgh-admin-spikes/bin/wgh-lab";
+/**
+ * The wgh-lab binary to shell out to for command and control, looked up
+ * on PATH by default (override with WGH_LAB_BIN, e.g. a scratch build).
+ */
+const labBin = () => process.env.WGH_LAB_BIN || "wgh-lab";
 
 /** Path of the lab-wide log children append to (lab's own convention). */
 const labLog = () => path.join(vmRoot(), "logs", "lab.log");
@@ -271,18 +274,33 @@ function pidAlive(pid) {
 }
 
 /**
- * Shell-style -only matching for the inventory: comma-separated globs
- * (`*` wildcards, `?` for one char), each tested against the edition
- * and the lane/edition key — so `debian-13-*` and `hv1/*-cloud` both do
- * what you'd expect. A bare word with no wildcards matches anywhere
- * inside (typing `debian` finds every debian base); the lab's own
+ * A shell-style glob (`*` for any run, `?` for one char) as a RegExp.
+ * Characters are translated one by one so escapes can never eat a
+ * wildcard (a naive split-then-escape turns `?` into a literal).
+ */
+function globToRegExp(glob) {
+  let out = "";
+  for (const ch of glob) {
+    if (ch === "*") out += ".*";
+    else if (ch === "?") out += ".";
+    else out += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp("^" + out + "$", "i");
+}
+
+/**
+ * -only matching for the inventory: comma-separated globs, each tested
+ * against the edition and the lane/edition key — so `debian-13-*` and
+ * `hv1/*-cloud` both do what you'd expect. A bare word with no wildcards
+ * matches anywhere inside (typing `debian` finds every debian base);
+ * matching is case-insensitive, like a human typing. The lab's own
  * `list` has no -only flag, so this filter lives here.
  */
 function matchOnly(edition, key, only) {
   if (!only) return true;
   return only.split(",").map((g) => g.trim()).filter(Boolean).some((glob) => {
     if (!/[*?]/.test(glob)) glob = `*${glob}*`;
-    const re = new RegExp("^" + glob.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*").split("?").join(".") + "$", "i");
+    const re = globToRegExp(glob);
     return re.test(edition) || re.test(key);
   });
 }
