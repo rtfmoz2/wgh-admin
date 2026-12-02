@@ -6,7 +6,19 @@
   const API = "";
   const TABS = ["results", "builds", "inventory", "run", "status"];
 
-  let tab = "results";
+  // The tab lives in the URL hash so a refresh (and back/forward)
+  // stays where the user was; a missing or unknown hash is Results.
+  function tabFromHash() {
+    const h = (location.hash || "").replace(/^#\/?/, "");
+    return TABS.includes(h) ? h : "results";
+  }
+  let tab = tabFromHash();
+  function show(t) {
+    tab = t;
+    if ((location.hash || "").replace(/^#\/?/, "") !== t) location.hash = t;
+    loadTab();
+    snapContentTop();
+  }
   let kind = "", host = "", edition = "";
   let command = "run", only = "", keep = false, force = false, debug = false;
   let tree = [], series = [], seriesErr = null, builds = [], inv = [], runs = [], lab = null, preview = null;
@@ -42,6 +54,10 @@
     token = await get("/api/token").then((d) => d.token).catch(() => "");
     tree = (await get("/api/tree").catch(() => ({ tree: [] }))).tree;
     await loadTab();
+    window.addEventListener("hashchange", () => {
+      const t = tabFromHash();
+      if (t !== tab) { tab = t; loadTab(); snapContentTop(); }
+    });
     // Live count over server-sent events (the server's /events ticks
     // the row count plus the running command; the page never
     // re-fetches tables for this).
@@ -102,14 +118,13 @@
     document.querySelector(".content")?.scrollTo({ top: 0 });
   }
   function pick(h, ed) {
-    kind = ""; host = h; edition = ed; tab = "results"; loadTab();
-    snapContentTop();
+    kind = ""; host = h; edition = ed; show("results");
   }
   function refilter() { loadTab(); }
 </script>
 
 <header class="top"><span class="logo">wgh-admin</span><span class="sp"></span><span class:pill={true} class:live={pill !== "idle"}>{pill}</span></header>
-<div class="tabbar"><span class="tablabel" title="The lane tree on the left">Library</span><div class="tabbuttons">{#each TABS as t (t)}<button class:on={tab === t} on:click={() => { tab = t; loadTab(); snapContentTop(); }}>{t[0].toUpperCase() + t.slice(1)}</button>{/each}</div></div>
+<div class="tabbar"><span class="tablabel" title="The lane tree on the left">Library</span><div class="tabbuttons">{#each TABS as t (t)}<button class:on={tab === t} on:click={() => show(t)}>{t[0].toUpperCase() + t.slice(1)}</button>{/each}</div></div>
 <div class="main">
   <aside class="tree">
     {#each byHost as [h, rows] (h)}
