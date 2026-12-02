@@ -573,7 +573,12 @@ async function stopRun(force) {
 
 if (require.main === module) {
   const port = Number(process.env.PORT || 8470);
-  createServer().listen(port, "127.0.0.1", () => console.log(`wgh-admin on http://127.0.0.1:${port}/`));
+  const srv = createServer();
+  srv.listen(port, "127.0.0.1", () => {
+    const addr = srv.address();
+    const real = typeof addr === "object" && addr ? addr.port : port;
+    console.log(`wgh-admin on http://127.0.0.1:${real}/`);
+  });
 }
 
 module.exports = {

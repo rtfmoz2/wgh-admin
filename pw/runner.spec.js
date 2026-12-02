@@ -3,36 +3,9 @@
 // -dry-run) plus a scratch DB. No real lab is touched. Asserts the full
 // loop: preview -> start -> running pill -> second-start refusal ->
 // stop now -> idle, plus token enforcement at the API.
-const { spawn, execFileSync } = require("node:child_process");
 const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
 const { chromium } = require("playwright");
-
-const ROOT = path.join(__dirname, "..");
-const Better = require(ROOT + "/node_modules/better-sqlite3");
-
-function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "wgh-admin-shake-"));
-  const vms = path.join(root, "vms");
-  fs.mkdirSync(path.join(vms, "ed-a"), { recursive: true });
-  fs.mkdirSync(path.join(vms, "locks"), { recursive: true });
-  fs.writeFileSync(path.join(vms, "ed-a", "info"), "edition: ed-a\narch: arm64\nmade: 2026-11-24T20:53Z\nchecked: PASS ed-a on a clone\ninstall minutes: 6\n");
-  fs.writeFileSync(path.join(vms, "ed-a", "base.qcow2"), Buffer.alloc(3 * 1024 * 1024));
-  const dbFile = path.join(root, "results.db");
-  const db = new Better(dbFile);
-  db.exec("CREATE TABLE runs(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, started TEXT NOT NULL, ended TEXT, command TEXT, dir TEXT, \"commit\" TEXT)");
-  db.exec("CREATE TABLE results(id INTEGER PRIMARY KEY, run INTEGER NOT NULL, time TEXT NOT NULL, kind TEXT NOT NULL, test TEXT NOT NULL, name TEXT, suite TEXT, host TEXT, edition TEXT, arch TEXT, result TEXT NOT NULL, seconds REAL, detail TEXT, base_made TEXT, package TEXT, package_sha256 TEXT, older TEXT, older_sha256 TEXT, log TEXT)");
-  db.exec("CREATE TABLE builds(id INTEGER PRIMARY KEY, run INTEGER NOT NULL, time TEXT NOT NULL, host TEXT NOT NULL, edition TEXT NOT NULL, arch TEXT, result TEXT NOT NULL, seconds REAL, detail TEXT, made TEXT, log TEXT)");
-  const r1 = db.prepare("INSERT INTO runs(kind, started, command, dir) VALUES (?,?,?,?)").run("lab", "2026-12-01T09:00", "wgh-lab connect", "2026-12-01T090000").lastInsertRowid;
-  const res = db.prepare("INSERT INTO results(run, time, kind, test, suite, host, edition, result) VALUES (?,?,?,?,?,?,?,?)");
-  res.run(r1, "2026-12-01T09:00:00+11:00", "lab", "3.2.3", "connect", "mac", "ed-a", "pass");
-  db.close();
-  const bin = path.join(root, "wgh-lab");
-  fs.writeFileSync(bin, "#!/bin/sh\nlog=\"$WGH_ADMIN_STUB_LOG\"\ncase \" $* \" in\n*\" stop \"*) echo \"stub stop: $*\" >>\"$log\"; exit 0;;\n*\" -dry-run \"*) echo \"stub preview: $*\"; exit 0;;\n*) echo \"stub run: $*\" >>\"$log\"; exec sleep 60;;\nesac\n");
-  fs.chmodSync(bin, 0o755);
-  return { root, vms, dbFile, bin, log: path.join(root, "stub.log") };
-}
+const { startServer } = require("./fixture");
 
 const results = [];
 function note(ok, name, detail) {
@@ -41,24 +14,14 @@ function note(ok, name, detail) {
 }
 
 (async () => {
-  const fx = fixture();
-  const env = {
-    ...process.env,
-    RESULTS_DB: fx.dbFile,
-    WGH_VMS: fx.vms,
-    WGH_LAB_BIN: fx.bin,
-    WGH_ADMIN_STUB_LOG: fx.log,
-    PORT: "8479",
-  };
-  const srv = spawn(process.execPath, [ROOT + "/server/server.js"], { env, stdio: "ignore" });
-  const dead = new Promise((r) => srv.on("exit", r));
+  // Ephemeral port: parallel or leftover servers can never collide.
+  const { fx, srv, dead, base: B } = await startServer(0);
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     const errs = [];
     page.on("pageerror", (e) => errs.push("pageerror: " + String(e).slice(0, 150)));
     page.on("console", (m) => { if (m.type() === "error") errs.push("console: " + m.text().slice(0, 150)); });
-    const B = "http://127.0.0.1:8479";
     await page.goto(B + "/", { waitUntil: "domcontentloaded", timeout: 20000 });
     await page.waitForSelector("header.top", { timeout: 15000 });
 

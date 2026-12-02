@@ -50,9 +50,27 @@ async function startServer(port, envExtra = {}, fixtureOpts) {
     PORT: String(port),
     ...envExtra,
   };
-  const srv = spawn(process.execPath, [path.join(ROOT, "server", "server.js")], { env, stdio: "ignore" });
+  const srv = spawn(process.execPath, [path.join(ROOT, "server", "server.js")], { env, stdio: ["ignore", "pipe", "inherit"] });
   const dead = new Promise((r) => srv.on("exit", r));
-  const base = `http://127.0.0.1:${port}`;
+  // Read the actual port back: pass 0 for an ephemeral one and parse it
+  // out of the startup line, so specs never fight over fixed ports.
+  let actual = port;
+  if (Number(port) === 0) {
+    const line = await new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error("no startup line")), 20000);
+      let buf = "";
+      srv.stdout.on("data", (c) => {
+        buf += c;
+        const m = buf.match(/http:\/\/127\.0\.0\.1:(\d+)/);
+        if (m) {
+          clearTimeout(t);
+          resolve(m[0]);
+        }
+      });
+    });
+    actual = Number(line.match(/:(\d+)$/)[1]);
+  }
+  const base = `http://127.0.0.1:${actual}`;
   const t0 = Date.now();
   for (;;) {
     try {
@@ -61,7 +79,7 @@ async function startServer(port, envExtra = {}, fixtureOpts) {
     } catch {
       /* not up yet */
     }
-    if (Date.now() - t0 > 20000) throw new Error("server did not start on " + port);
+    if (Date.now() - t0 > 20000) throw new Error("server did not start on " + actual);
     await new Promise((r) => setTimeout(r, 200));
   }
   return { fx, srv, dead, base };
