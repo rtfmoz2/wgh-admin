@@ -364,6 +364,26 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="repo/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Repository
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
     
     
     
@@ -377,10 +397,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
         
           
-          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
             
   
   <span class="md-ellipsis">
@@ -391,8 +411,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_5">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
             <span class="md-nav__icon md-icon"></span>
             Spec
           </label>
@@ -559,13 +579,13 @@ the admin talks to the lab the way the shell does: its CLI and the
 files it writes.</p>
 <h2 id="layout">Layout<a class="headerlink" href="#layout" title="Permanent link">&para;</a></h2>
 <ul>
-<li><code>server/server.js</code> — the whole backend: JSON API, static frontend,
+<li><a href="https://github.com/rtfmoz2/wgh-admin/blob/main/server/server.js"><code>server/server.js</code></a> — the whole backend: JSON API, static frontend,
   live tail. Commented section by section; start there.</li>
-<li><code>server/server.test.js</code> — <code>node:test</code> suite, offline fixtures built
+<li><a href="https://github.com/rtfmoz2/wgh-admin/blob/main/server/server.test.js"><code>server/server.test.js</code></a> — <code>node:test</code> suite, offline fixtures built
   from scratch (never the real lab). Green is required.</li>
 <li><code>frontend/</code> — Svelte + Vite app. Talks only to same-origin <code>/api/*</code>.</li>
-<li><code>docs/</code> — this site (<code>sh tools/docs.sh build|serve</code>).</li>
-<li><code>docs/specs/admin-web-page.md</code> — the product spec (inherited).</li>
+<li><code>docs/</code> — this site (<a href="https://github.com/rtfmoz2/wgh-admin/blob/main/tools/docs.sh"><code>tools/docs.sh</code></a> <code>build|serve</code>).</li>
+<li><a href="specs/admin-web-page/">docs/specs/admin-web-page.md</a> — the product spec (inherited).</li>
 </ul>
 <h2 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">&para;</a></h2>
 <ul>

@@ -14,7 +14,7 @@
         <link rel="prev" href="../api/">
       
       
-        <link rel="next" href="../specs/admin-web-page/">
+        <link rel="next" href="../repo/">
       
       
       <link rel="icon" href="../assets/images/favicon.png">
@@ -318,6 +318,26 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../repo/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Repository
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
     
     
     
@@ -331,10 +351,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
         
           
-          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
             
   
   <span class="md-ellipsis">
@@ -345,8 +365,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_5">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
             <span class="md-nav__icon md-icon"></span>
             Spec
           </label>
@@ -479,14 +499,14 @@
 <h1 id="code">Code<a class="headerlink" href="#code" title="Permanent link">&para;</a></h1>
 <p>Read in this order:</p>
 <ol>
-<li><code>server/server.js</code> — the backend, written to read top to bottom:
+<li><a href="https://github.com/rtfmoz2/wgh-admin/blob/main/server/server.js"><code>server/server.js</code></a> — the backend, written to read top to bottom:
    config, subprocess runner, DB queries, run-form allowlist, info
    files, inventory, nav tree, HTTP API, static frontend, <code>main</code>.
    Every function has a comment saying what it answers and why.</li>
-<li><code>frontend/src/App.svelte</code> — the whole UI in one component: tabs,
+<li><a href="https://github.com/rtfmoz2/wgh-admin/blob/main/frontend/src/App.svelte"><code>frontend/src/App.svelte</code></a> — the whole UI in one component: tabs,
    tree, tables, run form, live pill. Plain Svelte, no store, no
    router; the only contract with the server is this page's API table.</li>
-<li><code>server/server.test.js</code> — what "correct" means here: fixture DB
+<li><a href="https://github.com/rtfmoz2/wgh-admin/blob/main/server/server.test.js"><code>server/server.test.js</code></a> — what "correct" means here: fixture DB
    and fixture base folders built from scratch, then the same
    assertions the page depends on (inventory states and sizes, the
    no-phantom-host tree rule, the command allowlist, an HTTP
