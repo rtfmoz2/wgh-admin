@@ -1,0 +1,302 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index cef2938..432fc58 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -11,6 +11,11 @@ wording, and approaches replaced before they were finished) aren't listed;
+ 
+ ### Added
+ 
++- `wgh-lab serve`: the admin page on this Mac (Run, Status and Results
++  tabs, live log and results over a WebSocket). The Run tab builds the
++  command from the form, shows what it would do, and starts it as a
++  child of `serve`; at most one changing command runs at once. The
++  results database is opened read-only.
+ - A lock per host (task 9): every command that changes something on a
+   host (`bases`, `run` and the suite commands, `delete -purge`,
+   `media -from`, `clean`) takes its hosts' locks before any work, and
+diff --git a/docs/specs/admin-web-page.md b/docs/specs/admin-web-page.md
+index e4e5a96..e9ae0db 100644
+--- a/docs/specs/admin-web-page.md
++++ b/docs/specs/admin-web-page.md
+@@ -1,7 +1,8 @@
+ # Spec: the wgh-lab admin page
+ 
+-Status: proposed, 28 November 2026. Not built. Its Results tab depends on
+-the [results database](results-database.md).
++Status: built 1 December 2026 on branch `serve` (awaiting merge). Its
++Results tab depends on the [results database](results-database.md)
++(done).
+ 
+ ## Why
+ 
+@@ -74,10 +75,24 @@ is what attackers use).
+ 
+ ## The Status tab
+ 
+-- Each host: up or not (`status`), its tests at once and stagger.
+-- Each base: ready, missing or failed, when made, its size (`list`).
++- Platforms: each build platform and what it is building now (idle
++  when nothing holds a live build lock) — no liveness checks, so the
++  page renders at once.
+ - What's running now: a build or a run, its pid, when it started.
+ 
++## The Builds tab
++
++Every base image — ready, missing or failed, when made, its size
++(`list`, the same code as the shell) — the inventory Status leaves
++out.
++
++## The Selection tab
++
++A separated tab at the far left: what the tree has selected. A host
++shows its editions with their states; an edition shows its own detail
++with a link to its results; with nothing selected it says to pick from
++the tree.
++
+ ## The Results tab
+ 
+ From the results database, with the same queries as `wgh-lab results`
+diff --git a/go.mod b/go.mod
+index 83bfc5c..354db17 100644
+--- a/go.mod
++++ b/go.mod
+@@ -3,6 +3,7 @@ module github.com/rtfmoz2/wgh-lab
+ go 1.26.3
+ 
+ require (
++	github.com/coder/websocket v1.8.15
+ 	github.com/rogpeppe/go-internal v1.16.0
+ 	gopkg.in/yaml.v3 v3.0.1
+ 	modernc.org/sqlite v1.63.0
+diff --git a/go.sum b/go.sum
+index da961c2..9a97f28 100644
+--- a/go.sum
++++ b/go.sum
+@@ -1,3 +1,5 @@
++github.com/coder/websocket v1.8.15 h1:6B2JPeOGlpff2Uz6vOEH1Vzpi0iUz20A+lPVhPHtNUA=
++github.com/coder/websocket v1.8.15/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
+ github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
+ github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
+ github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50 h1:PlNWJRxu5APSV0pWqfIsZ0qt9OOGHSWfZQ4zvx+WgWs=
+diff --git a/tools/lab/help_test.go b/tools/lab/help_test.go
+index 617dfa2..431d1c8 100644
+--- a/tools/lab/help_test.go
++++ b/tools/lab/help_test.go
+@@ -15,10 +15,11 @@ func TestUsageListsEveryCommand(t *testing.T) {
+ 		"run", "check", "smoke", "connect", "lifecycle", "jobs",
+ 		"bases", "build", "list", "add", "delete",
+ 		"results", "packages", "publish",
+-		"status", "report", "devices", "media", "stop", "clean",
++		"status", "serve", "report", "devices", "media", "stop", "clean",
+ 		// The options each command is found by.
+ 		"-force", "-dry-run", "-orphans", "-candidates",
+ 		"-wghttps", "-packages-only", "-artifacts-only",
++		"-listen",
+ 		"COMMAND -h",
+ 	} {
+ 		if !strings.Contains(usageText, want) {
+diff --git a/tools/lab/main.go b/tools/lab/main.go
+index 61e54b8..6336560 100644
+--- a/tools/lab/main.go
++++ b/tools/lab/main.go
+@@ -40,6 +40,7 @@
+ // Lab upkeep:
+ //
+ //	wgh-lab status                         hosts up or down, their editions, the last run
++//	wgh-lab serve [-listen ADDR]           the admin page: Run, Status and Results tabs (local only by default)
+ //	wgh-lab report [RUN-DIR]               the latest run's report, or RUN-DIR's
+ //	wgh-lab devices                        the lab's test devices on the gateway
+ //	wgh-lab media -from HOST               copy a host builder's media cache here
+@@ -57,6 +58,7 @@ import (
+ 	"context"
+ 	"flag"
+ 	"fmt"
++	"io"
+ 	"os"
+ 	"os/signal"
+ 	"path/filepath"
+@@ -98,7 +100,7 @@ wg-https packages:
+                                   artifacts, then packages, to the Cloudflare Workers
+ 
+ Lab upkeep:
+-  status | report [RUN-DIR] | devices | media -from HOST
++  status | serve [-listen ADDR] | report [RUN-DIR] | devices | media -from HOST
+   stop [-force] [EDITION...] | clean
+ 
+ wgh-lab COMMAND -h shows a command's own options.
+@@ -138,6 +140,8 @@ func main() {
+ 	case "status":
+ 		plainCommand("status", "", "each host up or down, its editions, and the last run", commandArgs)
+ 		status(ctx, plan)
++	case "serve":
++		os.Exit(serveCommand(commandArgs))
+ 	case "list":
+ 		flagSet := flag.NewFlagSet("list", flag.ExitOnError)
+ 		orphaned := flagSet.Bool("orphans", false, "only the bases no plan names (left after their edition left a host's bases:), and how to remove them")
+@@ -354,30 +358,46 @@ func latestRun() (string, error) {
+ 	return filepath.Dir(m[len(m)-1]), nil
+ }
+ 
+-func status(ctx context.Context, p *Plan) {
++// hostStatusLines is one host's status lines: who holds it, if anyone,
++// then up or down. status prints them in the shell; serve's /api/hosts
++// serves the same lines so the Status tab fills them in behind the
++// page.
++func hostStatusLines(ctx context.Context, p *Plan, hostName string) []string {
++	var out []string
++	// Who holds the host's lock (task 9), if anyone: read without
++	// waiting, and never from a finished holder's file.
++	if holder := hostHolder(hostName); holder != "" {
++		out = append(out, fmt.Sprintf("%-8s held by %s\n", hostName, holder))
++	}
++	hostDef := p.Hosts[hostName]
++	latestDir := drivers[hostDef.Driver](hostDef)
++	c, cancel := context.WithTimeout(ctx, 30*time.Second)
++	hostStatus, err := latestDir.Check(c)
++	editionsOnHost, _ := latestDir.Editions(c)
++	cancel()
++	if err != nil {
++		return append(out, fmt.Sprintf("%-8s %-7s %-7s DOWN: %v\n", hostName, hostDef.Driver, hostDef.Arch, err))
++	}
++	return append(out, fmt.Sprintf("%-8s %-7s %-7s up (%s); max %d; %d editions: %s\n", hostName, hostDef.Driver, hostDef.Arch, hostStatus, hostDef.Max, len(editionsOnHost), strings.Join(editionsOnHost, " ")))
++}
++
++// statusTo prints status to w: hosts up or down, their editions, the
++// last run. status writes it to stdout; serve shows the same lines.
++func statusTo(ctx context.Context, p *Plan, w io.Writer) {
+ 	for _, hostName := range p.hostNames() {
+-		// Who holds the host's lock (task 9), if anyone: read without
+-		// waiting, and never from a finished holder's file.
+-		if holder := hostHolder(hostName); holder != "" {
+-			fmt.Printf("%-8s held by %s\n", hostName, holder)
++		for _, l := range hostStatusLines(ctx, p, hostName) {
++			fmt.Fprint(w, l)
+ 		}
+-		hostDef := p.Hosts[hostName]
+-		latestDir := drivers[hostDef.Driver](hostDef)
+-		c, cancel := context.WithTimeout(ctx, 30*time.Second)
+-		hostStatus, err := latestDir.Check(c)
+-		editionsOnHost, _ := latestDir.Editions(c)
+-		cancel()
+-		if err != nil {
+-			fmt.Printf("%-8s %-7s %-7s DOWN: %v\n", hostName, hostDef.Driver, hostDef.Arch, err)
+-			continue
+-		}
+-		fmt.Printf("%-8s %-7s %-7s up (%s); max %d; %d editions: %s\n", hostName, hostDef.Driver, hostDef.Arch, hostStatus, hostDef.Max, len(editionsOnHost), strings.Join(editionsOnHost, " "))
+ 	}
+ 	if d, err := latestRun(); err == nil {
+-		fmt.Printf("last run %s\n", d)
++		fmt.Fprintf(w, "last run %s\n", d)
+ 	}
+ }
+ 
++func status(ctx context.Context, p *Plan) {
++	statusTo(ctx, p, os.Stdout)
++}
++
+ // hostsToTest: the hosts with a machine in js, the ones a run locks
+ // (task 9). js is already narrowed by -only and skip-passed, so a host
+ // whose machines all skip as passed isn't one.
+diff --git a/tools/lab/script_test.go b/tools/lab/script_test.go
+index abb93eb..d7da746 100644
+--- a/tools/lab/script_test.go
++++ b/tools/lab/script_test.go
+@@ -2,6 +2,11 @@ package main
+ 
+ import (
+ 	"database/sql"
++	"fmt"
++	"io"
++	"net"
++	"net/http"
++	"net/url"
+ 	"os"
+ 	"path/filepath"
+ 	"regexp"
+@@ -115,6 +120,11 @@ func realSetup(env *testscript.Env) error {
+ //	unchanged FILE     FILE is byte-for-byte what it was when mkdb made it
+ //	holdhost HOST...   holds those hosts' locks (task 9) for the rest of
+ //	                   the script, as another wgh-lab would
++//	serve-bg LOG       serve's pages on a loopback port (SERVE_ADDR), with
++//	                   the token "test-token" and children that sleep
++//	                   instead of testing, logging their args to LOG
++//	httpget URL        GET the URL, printing its status and body
++//	httppost URL K=V.. POST the form, printing its status and body
+ func scriptCmds() map[string]func(*testscript.TestScript, bool, []string) {
+ 	fixtures, _ := filepath.Abs(filepath.Join("testdata", "resultsdb"))
+ 	made := map[string][]byte{}
+@@ -154,6 +164,61 @@ func scriptCmds() map[string]func(*testscript.TestScript, bool, []string) {
+ 				ts.Fatalf("%s changed since mkdb made it", args[0])
+ 			}
+ 		},
++		"serve-bg": func(ts *testscript.TestScript, neg bool, args []string) {
++			if neg || len(args) != 1 {
++				ts.Fatalf("usage: serve-bg LOG")
++			}
++			plan, err := loadPlan(filepath.Join(ts.Getenv("WGH_LAB_CONFIG"), "plan.yaml"))
++			ts.Check(err)
++			log := ts.MkAbs(args[0])
++			serveFakeMu.Lock()
++			serveFakeLog, serveFakeSleep = log, "60"
++			serveFakeMu.Unlock()
++			s := &serve{plan: plan, planFile: filepath.Join(ts.Getenv("WGH_LAB_CONFIG"), "plan.yaml"), token: "test-token"}
++			l, err := net.Listen("tcp", "127.0.0.1:0")
++			ts.Check(err)
++			go http.Serve(l, s.mux())
++			ts.Setenv("SERVE_ADDR", "http://"+l.Addr().String())
++			ts.Defer(func() {
++				s.stopRun(true)
++				l.Close()
++				serveFakeMu.Lock()
++				serveFakeLog, serveFakeSleep = "", ""
++				serveFakeMu.Unlock()
++			})
++		},
++		"httpget": func(ts *testscript.TestScript, neg bool, args []string) {
++			if neg || len(args) != 1 {
++				ts.Fatalf("usage: httpget URL")
++			}
++			res, err := http.Get(args[0])
++			ts.Check(err)
++			defer res.Body.Close()
++			b, err := io.ReadAll(res.Body)
++			ts.Check(err)
++			fmt.Fprintf(ts.Stdout(), "%d\n%s", res.StatusCode, b)
++		},
++		"httppost": func(ts *testscript.TestScript, neg bool, args []string) {
++			if len(args) < 1 {
++				ts.Fatalf("usage: httppost URL K=V...")
++			}
++			form := url.Values{}
++			for _, kv := range args[1:] {
++				k, v, _ := strings.Cut(kv, "=")
++				form.Set(k, v)
++			}
++			// Don't follow redirects: the status (303 started,
++			// 403/409 refused) is the assertion.
++			client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
++				return http.ErrUseLastResponse
++			}}
++			res, err := client.PostForm(args[0], form)
++			ts.Check(err)
++			defer res.Body.Close()
++			b, err := io.ReadAll(res.Body)
++			ts.Check(err)
++			fmt.Fprintf(ts.Stdout(), "%d\n%s", res.StatusCode, b)
++		},
+ 	}
+ }
+ 
+diff --git a/tools/lab/testdata/script/help.txtar b/tools/lab/testdata/script/help.txtar
+index 3b72633..56aacbb 100644
+--- a/tools/lab/testdata/script/help.txtar
++++ b/tools/lab/testdata/script/help.txtar
+@@ -38,6 +38,8 @@ exec wgh-lab packages -h
+ stderr 'Usage of packages'
+ exec wgh-lab publish -h
+ stderr 'Usage of publish'
++exec wgh-lab serve -h
++stderr 'Usage of serve'
+ 
+ # The commands with no options of their own show what they do on -h, and
+ # do nothing else: no host is asked, nothing is cleaned (clean -h once

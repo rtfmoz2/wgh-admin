@@ -1,0 +1,56 @@
+# serve: the admin page. A POST without the token is refused; start
+# runs the command (a sleeper here, logging its args, instead of
+# testing); a second change while one runs is refused, naming it; stop
+# stops it; results match the database, which the page never writes.
+
+serve-bg started.log
+
+# No token, no action.
+httppost $SERVE_ADDR/api/start token=wrong command=run
+stdout '403'
+stdout 'bad token'
+
+# Start a run.
+httppost $SERVE_ADDR/api/start token=test-token command=run
+stdout '303'
+
+httpget $SERVE_ADDR/api/state
+stdout '"running"'
+stdout 'wgh-lab run'
+
+# While it runs, another change is refused, naming what's running.
+httppost $SERVE_ADDR/api/start token=test-token command=check
+stdout '409'
+stdout 'is running'
+
+# An unknown command is refused too.
+httppost $SERVE_ADDR/api/start token=test-token command=rm
+stdout '400'
+stdout 'unknown command'
+
+# Stop stops it, and the state goes idle.
+httppost $SERVE_ADDR/api/stop token=test-token force=1
+stdout '303'
+
+httpget $SERVE_ADDR/api/state
+stdout '"running":null'
+
+# The sleeper saw the child command.
+exec cat started.log
+stdout 'started -plan .* run'
+
+# Results match the database, and the page never writes it.
+mkdb $CACHE/results.db v2
+httpget $SERVE_ADDR/results
+stdout '200'
+stdout '3\.2\.3'
+unchanged $CACHE/results.db
+
+# The pages render.
+httpget $SERVE_ADDR/
+stdout '200'
+httpget $SERVE_ADDR/status
+stdout '200'
+httpget $SERVE_ADDR/builds
+stdout '200'
+stdout 'Base images'
