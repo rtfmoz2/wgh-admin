@@ -1,0 +1,1143 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Admin web interface for the wgh-lab test lab">
+      
+      
+      
+      
+        <link rel="prev" href="../admin-web-page/">
+      
+      
+        <link rel="next" href="../host-lock/">
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.5.49">
+    
+    
+      
+        <title>Results database - wgh-admin</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.6f8fc17f.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.06af60db.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#spec-the-results-database" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="wgh-admin" class="md-header__button md-logo" aria-label="wgh-admin" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            wgh-admin
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Results database
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      <label class="md-header__button md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+      </label>
+      <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="wgh-admin" class="md-nav__button md-logo" aria-label="wgh-admin" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    wgh-admin
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Overview
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Architecture
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    API
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../code/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Code
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Spec
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            Spec
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../admin-web-page/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Admin page
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  <span class="md-ellipsis">
+    Results database
+  </span>
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  <span class="md-ellipsis">
+    Results database
+  </span>
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#why" class="md-nav__link">
+    <span class="md-ellipsis">
+      Why
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-and-what" class="md-nav__link">
+    <span class="md-ellipsis">
+      Where and what
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-tables" class="md-nav__link">
+    <span class="md-ellipsis">
+      The tables
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The tables">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      runs
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      results
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#builds-schema-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      builds (schema 2)
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#who-writes-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      Who writes it
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#who-reads-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      Who reads it
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#wgh-lab-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      wgh-lab results
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tests-offline-in-go-test-toolslab" class="md-nav__link">
+    <span class="md-ellipsis">
+      Tests (offline, in go test ./tools/lab)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-in-this-spec" class="md-nav__link">
+    <span class="md-ellipsis">
+      Not in this spec
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      Decisions
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../host-lock/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Host lock
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../skip-passed/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Skip what has passed
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#why" class="md-nav__link">
+    <span class="md-ellipsis">
+      Why
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-and-what" class="md-nav__link">
+    <span class="md-ellipsis">
+      Where and what
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-tables" class="md-nav__link">
+    <span class="md-ellipsis">
+      The tables
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The tables">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      runs
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      results
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#builds-schema-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      builds (schema 2)
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#who-writes-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      Who writes it
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#who-reads-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      Who reads it
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#wgh-lab-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      wgh-lab results
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tests-offline-in-go-test-toolslab" class="md-nav__link">
+    <span class="md-ellipsis">
+      Tests (offline, in go test ./tools/lab)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-in-this-spec" class="md-nav__link">
+    <span class="md-ellipsis">
+      Not in this spec
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      Decisions
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+<h1 id="spec-the-results-database">Spec: the results database<a class="headerlink" href="#spec-the-results-database" title="Permanent link">&para;</a></h1>
+<p>Status: built, 30 November 2026; amended same day: no <code>labtest</code>
+command — the offline tests record themselves from <code>TestMain</code>
+whenever <code>go test ./tools/lab</code> runs (per commit, GitHub included).
+Amended 1 December 2026: wgh-lab's own tests (everything
+<code>go test ./tools/lab</code> runs) are no longer recorded. They validate the
+lab itself and are never retired, so their history earns nothing; the
+database holds the lab's suites and builds. <code>go</code> rows written before
+then stay as history (<code>results -kind go</code>) and are never <code>-candidates</code>.
+Amended again 1 December 2026 (schema 2): base builds have their own
+table, <code>builds</code>, not rows of <code>results</code>: a build isn't a test. A
+schema-1 database is copied to <code>backups/results-schema1-TIME.db</code> and its
+builds moved, in one transaction, the first time wgh-lab opens it for
+writing; <code>results</code> shows builds from either.
+(greenfield: no <code>-import</code>; older
+runs' <code>results.json</code> files are never read into it, so their passes
+count for nothing, as §"Who writes it" says of imported rows). It replaces the test
+results log (<code>logs/tests.jsonl</code>) proposed earlier the same day: the
+admin page, <code>wgh-lab results</code>, <code>list</code> and runs that
+<a href="../skip-passed/">skip what has passed</a> all ask questions of the same
+results, so they're kept in one database rather than a file each reader
+scans its own way.</p>
+<h2 id="why">Why<a class="headerlink" href="#why" title="Permanent link">&para;</a></h2>
+<p>Every test, in the lab and in <code>go test</code>, records whether it passed, and
+what it tested, in one place, every time it runs. That one record
+answers:</p>
+<ul>
+<li>which tests still fail, and which have stopped failing (a person decides
+  which to make inactive; that decision is out of scope here);</li>
+<li>whether a machine's suites still have a pass that counts, so a run can
+  skip it (<a href="../skip-passed/">skip what has passed</a>);</li>
+<li>everything the admin page's Results tab shows.</li>
+</ul>
+<h2 id="where-and-what">Where and what<a class="headerlink" href="#where-and-what" title="Permanent link">&para;</a></h2>
+<p><strong>SQLite</strong>, one file: <code>~/.cache/wgh-vms/results.db</code>, beside everything else
+the lab writes.</p>
+<ul>
+<li><strong>The driver:</strong> <code>modernc.org/sqlite</code>, SQLite in pure Go, so wgh-lab still
+  builds with nothing but Go (no C compiler).</li>
+<li><strong>Why SQLite:</strong> the readers' questions are queries (the last pass of a
+  test since a time with a given package; series with 100 passes and no
+  fail; fails per test this week), and several processes use it at once:
+  runs and builds started from a shell, a Claude session or the admin
+  page write, while <code>wgh-lab serve</code> reads. SQLite is a full SQL database in
+  one file, with no server, and allows that. Your own tools already use it
+  (<code>spool/queue.db</code>). A JSON Lines file would need each reader to scan and
+  index it in its own code; DuckDB allows only one process to open its file
+  for writing; a server database (as openQA and LAVA use) is for many users.</li>
+<li><strong>Set up as SQLite's own guidance says, for one writer at a time across
+  processes and readers alongside:</strong></li>
+<li>WAL mode (<code>journal_mode=WAL</code>), so readers never wait for a writer and
+    a writer never waits for readers;</li>
+<li>a busy timeout (<code>busy_timeout=10000</code>), so a writer waits for another's
+    transaction rather than failing;</li>
+<li>every write in a transaction that takes the write lock at its start
+    (<code>BEGIN IMMEDIATE</code>), so it can't fail with SQLITE_BUSY halfway, which
+    is what gw-1's database did in rollback-journal mode with nine machines
+    enrolling (a read, then a write, in one transaction);</li>
+<li>one short transaction per result, written when the result is known.</li>
+<li><strong>The schema's version</strong> is SQLite's <code>user_version</code>. wgh-lab migrates an
+  older file forward when it opens it, and refuses a newer one, saying to
+  update wgh-lab.</li>
+<li><strong>It's never removed or rewritten by wgh-lab.</strong> At roughly 65 machines ×
+  6 steps per run plus about 130 Go tests, it grows by well under 1 MB a
+  day of steady use.</li>
+</ul>
+<p>You can read it by hand with the <code>sqlite3</code> command, which macOS includes,
+or with <code>wgh-lab results</code>.</p>
+<h2 id="the-tables">The tables<a class="headerlink" href="#the-tables" title="Permanent link">&para;</a></h2>
+<h3 id="runs">runs<a class="headerlink" href="#runs" title="Permanent link">&para;</a></h3>
+<p>One row per run of anything that records results.</p>
+<table>
+<thead>
+<tr>
+<th>column</th>
+<th>example</th>
+<th>meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td><code>412</code></td>
+<td>its number</td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td><code>lab</code>, <code>build</code>, <code>go</code></td>
+<td>a lab run (<code>run</code> and the suite commands), a <code>build</code>, or <code>wgh-lab labtest</code></td>
+</tr>
+<tr>
+<td><code>started</code></td>
+<td><code>2026-11-28T12:05:19+11:00</code></td>
+<td>when it started</td>
+</tr>
+<tr>
+<td><code>ended</code></td>
+<td><code>…</code></td>
+<td>when it ended; none while it runs, or if it was killed</td>
+</tr>
+<tr>
+<td><code>command</code></td>
+<td><code>wgh-lab connect -only 'debian-*'</code></td>
+<td>its command line</td>
+</tr>
+<tr>
+<td><code>dir</code></td>
+<td><code>runs/2026-11-28T120519</code></td>
+<td>a lab run's folder (its report and machines' logs)</td>
+</tr>
+<tr>
+<td><code>commit</code></td>
+<td><code>4bb2ea6</code></td>
+<td>wgh-lab's commit, and <code>-dirty</code> if the checkout had changes</td>
+</tr>
+</tbody>
+</table>
+<h3 id="results">results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h3>
+<p>One row per test result, written when it's known.</p>
+<table>
+<thead>
+<tr>
+<th>column</th>
+<th>example</th>
+<th>meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code>, <code>run</code></td>
+<td><code>90211</code>, <code>412</code></td>
+<td>its number, and its run's</td>
+</tr>
+<tr>
+<td><code>time</code></td>
+<td><code>2026-11-28T12:07:44+11:00</code></td>
+<td>when the result was known</td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td><code>lab</code>, <code>go</code></td>
+<td>as the run's (<code>go</code>: history from before 1 December; schema 1 also had <code>build</code>)</td>
+</tr>
+<tr>
+<td><code>test</code></td>
+<td><code>3.2.3</code>, <code>3.2.3.12</code>, <code>TestSSHKeepalive</code></td>
+<td>the test's fixed id: a suite's or a suite step's task number, a Go test's name</td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td><code>verify the tunnel</code></td>
+<td>what it tests, as the log says it</td>
+</tr>
+<tr>
+<td><code>suite</code></td>
+<td><code>connect</code></td>
+<td>a lab result's suite</td>
+</tr>
+<tr>
+<td><code>host</code>, <code>edition</code>, <code>arch</code></td>
+<td><code>hv1</code>, <code>debian-12-server</code>, <code>x86_64</code></td>
+<td>where it ran (lab)</td>
+</tr>
+<tr>
+<td><code>result</code></td>
+<td><code>pass</code>, <code>fail</code>, <code>error</code>, <code>skip</code>, <code>stopped</code></td>
+<td>its outcome: <code>error</code> it couldn't run (the machine didn't start), <code>skip</code> a step not run (lifecycle's reboot without <code>-reboot</code>), <code>stopped</code> the run was interrupted</td>
+</tr>
+<tr>
+<td><code>seconds</code></td>
+<td><code>1.4</code></td>
+<td>how long it took</td>
+</tr>
+<tr>
+<td><code>detail</code></td>
+<td><code>the gateway answers ping … - Fail (…)</code></td>
+<td>a failure's first FAIL line, at most 300 characters</td>
+</tr>
+<tr>
+<td><code>base_made</code></td>
+<td><code>2026-11-28T00:06Z</code></td>
+<td>the base's <code>made:</code> when the machine was cloned from it (lab), or none</td>
+</tr>
+<tr>
+<td><code>package</code>, <code>package_sha256</code></td>
+<td><code>wg-https_0.22.11-1_amd64.deb</code>, <code>…</code></td>
+<td>the client package installed, for a suite that needs one</td>
+</tr>
+<tr>
+<td><code>older</code>, <code>older_sha256</code></td>
+<td><code>wg-https_0.22.10-1_amd64.deb</code>, <code>…</code></td>
+<td><code>upgrade_from</code>'s, for a suite that needs it</td>
+</tr>
+<tr>
+<td><code>log</code></td>
+<td><code>runs/2026-11-28T120519/hv1-debian-12-server.log</code></td>
+<td>the machine's log</td>
+</tr>
+</tbody>
+</table>
+<p>A test <strong>series</strong> is <code>kind</code> + <code>test</code>, plus <code>host</code> and <code>edition</code> for lab
+results: <code>3.2.3.12</code> on <code>rhel-9-cloud</code> on <code>hv1</code> is one series.</p>
+<h3 id="builds-schema-2">builds (schema 2)<a class="headerlink" href="#builds-schema-2" title="Permanent link">&para;</a></h3>
+<p>One row per base built, written when its build ends, under its <code>bases</code>
+run (<code>runs.kind</code> <code>build</code>).</p>
+<table>
+<thead>
+<tr>
+<th>column</th>
+<th>example</th>
+<th>meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code>, <code>run</code></td>
+<td><code>73</code>, <code>19</code></td>
+<td>its number, and its run's</td>
+</tr>
+<tr>
+<td><code>time</code></td>
+<td><code>2026-11-28T12:18:02+11:00</code></td>
+<td>when the build ended</td>
+</tr>
+<tr>
+<td><code>host</code></td>
+<td><code>mac</code>, <code>hv1</code>, <code>pc</code></td>
+<td>the host it's built for</td>
+</tr>
+<tr>
+<td><code>edition</code>, <code>arch</code></td>
+<td><code>debian-13-server</code>, <code>x86_64</code></td>
+<td>what was built</td>
+</tr>
+<tr>
+<td><code>result</code></td>
+<td><code>pass</code>, <code>fail</code>, <code>stopped</code></td>
+<td>its outcome</td>
+</tr>
+<tr>
+<td><code>seconds</code></td>
+<td><code>312</code></td>
+<td>how long it took</td>
+</tr>
+<tr>
+<td><code>detail</code></td>
+<td><code>install timed out</code></td>
+<td>why it failed, at most 300 characters</td>
+</tr>
+<tr>
+<td><code>made</code></td>
+<td><code>2026-11-28T01:10Z</code></td>
+<td>the base's <code>made:</code> when it passed</td>
+</tr>
+<tr>
+<td><code>log</code></td>
+<td><code>logs/hv1-debian-13-server.log</code></td>
+<td>the build's log</td>
+</tr>
+</tbody>
+</table>
+<p><code>results</code> shows each base's builds as a series too (kind <code>build</code>, by
+edition and host).</p>
+<p>Indexes cover what's asked often: a series' results by time, and a
+host's edition's results by suite and time.</p>
+<h2 id="who-writes-it">Who writes it<a class="headerlink" href="#who-writes-it" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>Lab runs</strong> (<code>run</code> and the suite commands): each suite step (<code>3.2.S.N</code>)
+   writes a row when it ends, and each suite as a whole (<code>3.2.S</code>), with
+   <code>base_made</code> and the packages. A suite's individual checks inside a step
+   print only their failures today; recording each check is a second
+   phase, which needs the scripts to print passes too.</li>
+<li><strong>Builds:</strong> each base writes one <code>builds</code> row with its outcome
+   (schema 1 wrote a <code>results</code> row of kind <code>build</code>).</li>
+<li><strong>Offline tests:</strong> a new command, <code>wgh-lab labtest</code>, runs
+   <code>go test -json ./tools/lab</code>, prints the usual readable output, writes one
+   <code>go</code> row per test, and exits with <code>go test</code>'s status. It replaces plain
+   <code>go test ./tools/lab</code> in <code>PROMPT.md</code> and the docs, so every run of the
+   tests is recorded. (Superseded: first by recording from <code>TestMain</code>,
+   then, 1 December, by not recording them at all; see Status.)</li>
+</ol>
+<p>Each run also keeps its <code>results.json</code> and <code>report.md</code> as now, for reading
+one run; the database is what everything else reads.</p>
+<p><strong>What happened before the database:</strong> <code>wgh-lab results -import</code> reads the
+older runs' <code>results.json</code> once, into rows with no <code>base_made</code> or
+packages, so the history and counts start from the lab's first runs. Their
+passes don't count for skipping (they don't say what they tested).</p>
+<h2 id="who-reads-it">Who reads it<a class="headerlink" href="#who-reads-it" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong><code>wgh-lab results</code></strong>: the summaries below, in a shell.</li>
+<li><strong><a href="../skip-passed/">Skip what has passed</a>:</strong> a run's choice of machines.</li>
+<li><strong><code>list</code>'s TESTED column.</strong></li>
+<li><strong>The <a href="../admin-web-page/">admin page</a></strong>, through <code>wgh-lab serve</code>, which
+  opens it <strong>read-only</strong> (<code>mode=ro</code>): nothing on the page can change a
+  result. It sees new rows as they're written by checking <code>max(id)</code> every
+  few seconds, and pushes them to the browser.</li>
+</ul>
+<p>All of them use one package in wgh-lab for their queries, so they ask the
+same questions the same way.</p>
+<h2 id="wgh-lab-results"><code>wgh-lab results</code><a class="headerlink" href="#wgh-lab-results" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>ID         TEST                  HOST  EDITION        PASSES  FAILS  STREAK  LAST FAIL
+3.2.3.12   verify the tunnel     hv1   rhel-9-cloud      112      1     104  2026-11-27
+TestSSHKeepalive                 -     -                  41      0      41  -
+</code></pre></div>
+<ul>
+<li><code>PASSES</code> and <code>FAILS</code> are totals; <code>STREAK</code> is passes since the last fail
+  or error (or since the first result).</li>
+<li>Options: <code>-since DATE</code>, <code>-id GLOB</code>, <code>-host</code>, <code>-edition</code>, <code>-kind</code>,
+  <code>-candidates</code> (only series with at least 100 passes and no failure
+  ever), <code>-json</code> (the same rows, for scripts).</li>
+<li><code>-import</code>: the older runs' results, once (above).</li>
+</ul>
+<h2 id="tests-offline-in-go-test-toolslab">Tests (offline, in <code>go test ./tools/lab</code>)<a class="headerlink" href="#tests-offline-in-go-test-toolslab" title="Permanent link">&para;</a></h2>
+<ul>
+<li>A lab run with a fake driver writes one row per step and per suite, with
+  the right ids, hosts, results, <code>base_made</code> and packages, including a
+  skipped reboot step.</li>
+<li>Two processes writing at once both succeed, with no busy error, while a
+  third reads (WAL, <code>BEGIN IMMEDIATE</code>, the busy timeout).</li>
+<li>A read-only connection can't write.</li>
+<li>An older schema is migrated forward; a newer one is refused.</li>
+<li><code>wgh-lab labtest</code> turns recorded <code>go test -json</code> output (a fixture) into
+  the right rows and keeps <code>go test</code>'s exit status.</li>
+<li><code>-import</code> reads fixture <code>results.json</code> files once (a second import adds
+  nothing).</li>
+<li><code>wgh-lab results</code> counts passes, fails and streaks from a fixture
+  database, and <code>-candidates</code> lists exactly the series with 100+ passes and
+  no failure.</li>
+</ul>
+<h2 id="not-in-this-spec">Not in this spec<a class="headerlink" href="#not-in-this-spec" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Making a test inactive, and the weekly review of what's inactive (the
+  tabled "retirement" work).</li>
+<li>Check-level results inside a suite step (phase 2, above).</li>
+<li>Sending results anywhere but this file.</li>
+</ul>
+<h2 id="decisions">Decisions<a class="headerlink" href="#decisions" title="Permanent link">&para;</a></h2>
+<ol>
+<li>Both <code>fail</code> and <code>error</code> end a streak.</li>
+<li>Keep <code>skip</code> rows.</li>
+<li>Create a backup in a subdirectory called <code>backups</code> under
+   <code>~/.cache/wgh-vms</code>.</li>
+</ol>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    <script id="__config" type="application/json">{"base": "../..", "features": ["navigation.sections", "toc.follow", "search.highlight", "content.code.copy", "content.code.annotate"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.88dd0f4e.min.js"></script>
+      
+    
+  </body>
+</html>

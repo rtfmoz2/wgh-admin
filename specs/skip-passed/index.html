@@ -1,0 +1,856 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Admin web interface for the wgh-lab test lab">
+      
+      
+      
+      
+        <link rel="prev" href="../host-lock/">
+      
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.5.49">
+    
+    
+      
+        <title>Skip what has passed - wgh-admin</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.6f8fc17f.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.06af60db.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#spec-runs-skip-what-has-passed" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="wgh-admin" class="md-header__button md-logo" aria-label="wgh-admin" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            wgh-admin
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Skip what has passed
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      <label class="md-header__button md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+      </label>
+      <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="wgh-admin" class="md-nav__button md-logo" aria-label="wgh-admin" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    wgh-admin
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Overview
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Architecture
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    API
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../code/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Code
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Spec
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            Spec
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../admin-web-page/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Admin page
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../results-database/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Results database
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../host-lock/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Host lock
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  <span class="md-ellipsis">
+    Skip what has passed
+  </span>
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  <span class="md-ellipsis">
+    Skip what has passed
+  </span>
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#why" class="md-nav__link">
+    <span class="md-ellipsis">
+      Why
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-a-pass-depends-on" class="md-nav__link">
+    <span class="md-ellipsis">
+      What a pass depends on
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-the-passes-come-from" class="md-nav__link">
+    <span class="md-ellipsis">
+      Where the passes come from
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-runs-choose" class="md-nav__link">
+    <span class="md-ellipsis">
+      How runs choose
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-it-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      What it logs
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#list" class="md-nav__link">
+    <span class="md-ellipsis">
+      list
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tests-offline" class="md-nav__link">
+    <span class="md-ellipsis">
+      Tests (offline)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      Open questions
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#why" class="md-nav__link">
+    <span class="md-ellipsis">
+      Why
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-a-pass-depends-on" class="md-nav__link">
+    <span class="md-ellipsis">
+      What a pass depends on
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-the-passes-come-from" class="md-nav__link">
+    <span class="md-ellipsis">
+      Where the passes come from
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-runs-choose" class="md-nav__link">
+    <span class="md-ellipsis">
+      How runs choose
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-it-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      What it logs
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#list" class="md-nav__link">
+    <span class="md-ellipsis">
+      list
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tests-offline" class="md-nav__link">
+    <span class="md-ellipsis">
+      Tests (offline)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      Open questions
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+<h1 id="spec-runs-skip-what-has-passed">Spec: runs skip what has passed<a class="headerlink" href="#spec-runs-skip-what-has-passed" title="Permanent link">&para;</a></h1>
+<p>Status: built, 30 November 2026, on the <a href="../results-database/">results
+database</a>. Decisions: the gateway is left out
+(after a gateway upgrade, <code>-force</code>); a pass counts while nothing it
+tested changed, with no expiry; <code>-notpassed</code> is refused with "it's
+the default now" for a week, then removed.</p>
+<h2 id="why">Why<a class="headerlink" href="#why" title="Permanent link">&para;</a></h2>
+<p><code>wgh-lab build</code> skips a base that's ready, unless <code>-force</code>. A run tests
+every machine every time, so after a partial failure, a rebuilt base or
+a new edition, you either rerun everything or pick machines by hand with
+<code>-only</code>. <code>-notpassed</code> (28 November) picks the machines that haven't passed
+since their base was made, but only when asked.</p>
+<p>Runs should work the way builds do: by default, skip what has already
+passed, and <code>-force</code> runs everything.</p>
+<p>That's only safe if a pass is tied to <strong>what it tested</strong>. Today a run's
+results don't record the client version. If skipping were the default,
+moving <code>packages:</code> to a new client would skip every machine that passed
+with the old one: the new client would go untested and the run would
+still report success. So this spec records what each pass depended on,
+and counts a pass only while that still holds.</p>
+<h2 id="what-a-pass-depends-on">What a pass depends on<a class="headerlink" href="#what-a-pass-depends-on" title="Permanent link">&para;</a></h2>
+<p>Each suite already declares what it needs, in <code>tools/lab/suites/parts.yaml</code>
+(<code>needs:</code>). A pass depends on the base and on each of those:</p>
+<table>
+<thead>
+<tr>
+<th>suite</th>
+<th>needs</th>
+<th>a pass still counts while</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>check</code></td>
+<td>nothing</td>
+<td>the base is the same (not made again since)</td>
+</tr>
+<tr>
+<td><code>smoke</code></td>
+<td><code>package</code></td>
+<td>the base is the same, and so is the client package</td>
+</tr>
+<tr>
+<td><code>connect</code></td>
+<td><code>package</code>, <code>gateway</code></td>
+<td>the base and the client package are the same</td>
+</tr>
+<tr>
+<td><code>lifecycle</code></td>
+<td><code>package</code>, <code>older package</code>, <code>gateway</code></td>
+<td>the base, the client package and the older client are the same</td>
+</tr>
+</tbody>
+</table>
+<p>A suite added later gets the same rule from its own <code>needs:</code>, with no code
+of its own.</p>
+<ul>
+<li><strong>The base is the same</strong> when the pass's run started after the base's
+  <code>made:</code> time (as <code>-notpassed</code> decides now). A base with no <code>made:</code> time
+  (hv1's cloud templates made before 28 November) is never the same: its
+  passes don't count, so it's tested once and then has one.</li>
+<li><strong>The client package is the same</strong> when the package the machine
+  installed has the SHA-256 of the one the plan gives for its format and
+  architecture now. That's the exact file, not only the version, so a
+  rebuilt <code>dist/</code> with the same version number is tested again.</li>
+<li><strong>The older client is the same</strong> likewise, for <code>upgrade_from</code>'s package.</li>
+<li><strong>The gateway is left out</strong> (see the open questions): a gateway upgrade
+  doesn't make passes stale on its own. After upgrading a gateway, run with
+  <code>-force</code>.</li>
+</ul>
+<h2 id="where-the-passes-come-from">Where the passes come from<a class="headerlink" href="#where-the-passes-come-from" title="Permanent link">&para;</a></h2>
+<p>From the <a href="../results-database/">results database</a>, which records with
+each result what it depended on: <code>base_made</code>, the base's <code>made:</code> when the
+machine was cloned from it; <code>package</code> and <code>package_sha256</code>, the client
+package installed; <code>older</code> and <code>older_sha256</code>, <code>upgrade_from</code>'s. A pass
+counts when its row's values match the machine's now:</p>
+<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="k">max</span><span class="p">(</span><span class="k">time</span><span class="p">)</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">results</span>
+<span class="w"> </span><span class="k">WHERE</span><span class="w"> </span><span class="n">kind</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'lab'</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="n">test</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'3.2.3'</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="k">host</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'hv1'</span>
+<span class="w">   </span><span class="k">AND</span><span class="w"> </span><span class="n">edition</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'debian-12-server'</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="k">result</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'pass'</span>
+<span class="w">   </span><span class="k">AND</span><span class="w"> </span><span class="n">base_made</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'2026-11-28T00:06Z'</span>
+<span class="w">   </span><span class="k">AND</span><span class="w"> </span><span class="n">package_sha256</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'…'</span><span class="p">;</span>
+</code></pre></div>
+<p>Results from before the database, and those imported from older runs
+(<code>wgh-lab results -import</code>), have none of these, so their passes don't
+count: the first run after this is built tests everything once.</p>
+<p>The database must be built first.</p>
+<h2 id="how-runs-choose">How runs choose<a class="headerlink" href="#how-runs-choose" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The default, for <code>run</code> and every suite command:</strong> a machine runs if any
+  of its suites has no pass that still counts. A machine runs all its
+  suites once booted, as now, so one that still has a good <code>check</code> pass
+  runs <code>check</code> again with <code>connect</code>.</li>
+<li><strong><code>-force</code>:</strong> every machine, as today's default.</li>
+<li><strong><code>-only</code></strong> narrows first, as now; <code>-force</code> and <code>-only</code> together run every
+  matching machine.</li>
+<li><strong><code>-dry-run</code> and <code>jobs</code></strong> list what would run, and say how many were
+  skipped as passed: <code>8 machines (64 skipped: passed)</code>.</li>
+<li><strong><code>-notpassed</code> goes:</strong> it's the new default. A command that
+  still passed it was refused with a message saying it's the default now,
+  for a week, then the flag was removed 1 Dec 2026 (wgh-lab has no
+  releases).</li>
+</ul>
+<p>Working out whether a package is the same needs the plan's packages'
+sums, which a run fetches anyway (task 2, cached). <code>jobs</code> and <code>-dry-run</code>
+fetch them too, so they say what a run would do; they still start no
+machine.</p>
+<h2 id="what-it-logs">What it logs<a class="headerlink" href="#what-it-logs" title="Permanent link">&para;</a></h2>
+<p>Task 1, reading the test plan, says how many machines were skipped, in
+its one entry: <code>reading the test plan, 8 machines with 64 passed</code>
+(the count is computed, as the build plan's brief is, so the brief
+rules hold). With <code>-force</code>, it says nothing about skipping.</p>
+<h2 id="list"><code>list</code><a class="headerlink" href="#list" title="Permanent link">&para;</a></h2>
+<p>TESTED stays connect's column, but follows the same rule: it shows the
+last connect pass that still counts, and <code>-</code> when none does. So the
+column and the default run agree: a base showing <code>-</code> is one a plain
+<code>wgh-lab connect</code> would test.</p>
+<h2 id="tests-offline">Tests (offline)<a class="headerlink" href="#tests-offline" title="Permanent link">&para;</a></h2>
+<ul>
+<li>A pass counts while the base, the package and (lifecycle) the older
+  package are the same; each one changing makes it stale. <code>check</code>'s pass
+  doesn't depend on the package.</li>
+<li>A result with no <code>base_made</code> or <code>package</code> (from before this, or
+  imported) doesn't count.</li>
+<li>A rebuilt <code>dist/</code> with the same version but a new file is tested again.</li>
+<li><code>-force</code> runs every machine; <code>-only</code> narrows before the skip.</li>
+<li><code>jobs</code> and <code>-dry-run</code> give the same machines as the run would, and the
+  skipped count.</li>
+<li>A suite with a <code>needs:</code> it has no rule for is refused when the plan is
+  read, rather than its passes counting without a check.</li>
+</ul>
+<h2 id="open-questions">Open questions<a class="headerlink" href="#open-questions" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>The gateway version:</strong> should a connect or lifecycle pass also depend
+   on the gateway's version (asked over ssh, as <code>wgh-lab devices</code> reaches
+   the gateway)? It would retest every connect after a gateway upgrade by
+   itself, at the cost of a call to the gateway when deciding.</li>
+<li><strong>How long a pass counts:</strong> forever while nothing changes, or also
+   expire after a time (a week), so every machine is still exercised
+   regularly even when nothing changed?</li>
+<li><strong><code>-notpassed</code>:</strong> refuse it with a message for a while, as above, or
+   remove it at once?</li>
+</ol>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    <script id="__config" type="application/json">{"base": "../..", "features": ["navigation.sections", "toc.follow", "search.highlight", "content.code.copy", "content.code.annotate"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.88dd0f4e.min.js"></script>
+      
+    
+  </body>
+</html>

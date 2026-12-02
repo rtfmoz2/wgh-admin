@@ -1,0 +1,891 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Admin web interface for the wgh-lab test lab">
+      
+      
+      
+      
+        <link rel="prev" href="../results-database/">
+      
+      
+        <link rel="next" href="../skip-passed/">
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.5.49">
+    
+    
+      
+        <title>Host lock - wgh-admin</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.6f8fc17f.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.06af60db.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#spec-a-lock-per-host" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="wgh-admin" class="md-header__button md-logo" aria-label="wgh-admin" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            wgh-admin
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Host lock
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      <label class="md-header__button md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+      </label>
+      <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="wgh-admin" class="md-nav__button md-logo" aria-label="wgh-admin" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    wgh-admin
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Overview
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Architecture
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    API
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../code/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Code
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Spec
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            Spec
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../admin-web-page/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Admin page
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../results-database/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Results database
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  <span class="md-ellipsis">
+    Host lock
+  </span>
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  <span class="md-ellipsis">
+    Host lock
+  </span>
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#why" class="md-nav__link">
+    <span class="md-ellipsis">
+      Why
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-lock" class="md-nav__link">
+    <span class="md-ellipsis">
+      The lock
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#which-commands-take-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      Which commands take it
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-it-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      What it logs
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="What it logs">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#9-lock-the-hosts" class="md-nav__link">
+    <span class="md-ellipsis">
+      9 lock the hosts
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#status" class="md-nav__link">
+    <span class="md-ellipsis">
+      Status
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tests-offline" class="md-nav__link">
+    <span class="md-ellipsis">
+      Tests (offline)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decided-1-december" class="md-nav__link">
+    <span class="md-ellipsis">
+      Decided (1 December)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-in-this-spec" class="md-nav__link">
+    <span class="md-ellipsis">
+      Not in this spec
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../skip-passed/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Skip what has passed
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#why" class="md-nav__link">
+    <span class="md-ellipsis">
+      Why
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-lock" class="md-nav__link">
+    <span class="md-ellipsis">
+      The lock
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#which-commands-take-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      Which commands take it
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-it-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      What it logs
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="What it logs">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#9-lock-the-hosts" class="md-nav__link">
+    <span class="md-ellipsis">
+      9 lock the hosts
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#status" class="md-nav__link">
+    <span class="md-ellipsis">
+      Status
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tests-offline" class="md-nav__link">
+    <span class="md-ellipsis">
+      Tests (offline)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decided-1-december" class="md-nav__link">
+    <span class="md-ellipsis">
+      Decided (1 December)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-in-this-spec" class="md-nav__link">
+    <span class="md-ellipsis">
+      Not in this spec
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+<h1 id="spec-a-lock-per-host">Spec: a lock per host<a class="headerlink" href="#spec-a-lock-per-host" title="Permanent link">&para;</a></h1>
+<p>Status: built, 1 December 2026 (questions decided the same day; see
+"Decided"). <code>tools/lab/hostlock.go</code>; task 9 in <code>docs/tasks.md</code>; tests in
+<code>hostlock_test.go</code> and <code>testdata/script/host-lock.txtar</code>. It refines the
+<a href="../admin-web-page/">admin page</a>'s "one change at a time".</p>
+<h2 id="why">Why<a class="headerlink" href="#why" title="Permanent link">&para;</a></h2>
+<p>Work on different hosts can run at once: a build on hv1 and a connect run
+on the Mac don't touch each other. Work on the same host can't: two builds
+would share its builder (whose <code>builder: max: 1</code> holds only within one
+wgh-lab process), and a <code>clean</code> would destroy another run's machines.
+Today nothing stops two commands from a shell, a Claude session and the
+admin page meeting on one host, except checks scattered across commands
+(<code>clean</code>'s and <code>delete -purge</code>'s "a run is under way", for every host at
+once).</p>
+<p>One user runs wgh-lab, on one machine (this Mac, or a Linux equivalent).
+Every way they run it (a shell, any Claude session, the admin page) runs
+as that user on that machine, so a lock on that machine covers them all.</p>
+<h2 id="the-lock">The lock<a class="headerlink" href="#the-lock" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>One per host in the plan:</strong> <code>~/.cache/wgh-vms/locks/host-&lt;name&gt;</code>
+  (<code>host-mac</code>, <code>host-hv1</code>, <code>host-pc</code>), beside the editions' build locks.</li>
+<li><strong>Held with <code>flock(2)</code></strong>, exclusive and non-blocking (<code>LOCK_EX|LOCK_NB</code>,
+  Go's <code>syscall.Flock</code>), on macOS and Linux alike. The kernel releases it
+  when the process ends, whether it finishes, fails, is interrupted or is
+  killed, so a lock never goes stale and there is no pid to check or take
+  over (the build locks' pid check can be fooled by a reused pid).</li>
+<li><strong>Held by the process that runs the work:</strong> the binary <code>go run</code> starts,
+  for the whole command. Go opens files close-on-exec, so the scripts and
+  QEMUs it starts don't inherit it: a QEMU a killed run left doesn't hold
+  the host (that's <code>clean</code>'s to remove).</li>
+<li><strong>It says who holds it:</strong> once locked, the file's contents are replaced
+  with the holder:</li>
+</ul>
+<div class="highlight"><pre><span></span><code>pid 4123
+since 2026-11-28T11:20:04+11:00
+command wgh-lab build -only 'ubuntu-*'
+</code></pre></div>
+<p>The contents are read only when taking the lock fails, so what a
+  finished holder left there is never believed.</p>
+<h2 id="which-commands-take-it">Which commands take it<a class="headerlink" href="#which-commands-take-it" title="Permanent link">&para;</a></h2>
+<p>Only a command that changes something on a host takes a lock: one that
+only reads never does, and is never refused.</p>
+<p>A command that changes a host takes the locks of the hosts it will touch,
+all of them before it starts any work, in the plan's host order. If any
+one is held, it releases the ones it took and is refused: nothing waits,
+so two commands can't deadlock.</p>
+<table>
+<thead>
+<tr>
+<th>command</th>
+<th>hosts it locks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>build</code></td>
+<td>the hosts of its builds, after <code>-only</code> (a host with nothing to build isn't locked)</td>
+</tr>
+<tr>
+<td><code>run</code>, <code>check</code>, <code>smoke</code>, <code>connect</code>, <code>lifecycle</code></td>
+<td>the hosts with at least one machine left after <code>-only</code> and skip-passed (a host whose machines all skip as passed isn't held)</td>
+</tr>
+<tr>
+<td><code>delete -purge</code></td>
+<td>its <code>-host</code></td>
+</tr>
+<tr>
+<td><code>media -from H</code></td>
+<td><code>H</code> (it starts H's builder)</td>
+</tr>
+<tr>
+<td><code>clean</code></td>
+<td>every host, before it cleans any (below)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>No lock:</strong> <code>status</code>, <code>list</code>, <code>jobs</code> and every <code>-dry-run</code>, <code>report</code>,
+<code>devices</code>, <code>results</code>, the real-setup smoke and the admin page's
+read-only views (they read only); <code>packages</code> and <code>publish</code> (they touch
+no lab host: wg-https's <code>dist/</code>, its publish caches and the Lima build VM
+are outside the lock, and one user rarely runs them twice at once); <code>add</code>, and <code>delete</code> without
+<code>-purge</code> (they edit only the plan); <code>stop</code> (it asks or interrupts the runs
+on this machine, and they release their own locks as they end).</p>
+<p><strong><code>clean</code> is refused if any host is held</strong>, cleaning nothing: it takes
+every host's lock first, as every command takes all of its locks before
+any work, and a held host's kept machines may be a live run's. The
+refusal names each held host. Today's refusal while any run is under
+way, on any host, becomes this.</p>
+<p><strong><code>delete -purge</code>'s refusal</strong> while any run or build is under way becomes
+the lock on its own host.</p>
+<p>The editions' build locks stay as they are: <code>stop</code> finds bases runs by
+them.</p>
+<h2 id="what-it-logs">What it logs<a class="headerlink" href="#what-it-logs" title="Permanent link">&para;</a></h2>
+<p>A new task, the same number in every command that takes the lock:</p>
+<h3 id="9-lock-the-hosts">9 lock the hosts<a class="headerlink" href="#9-lock-the-hosts" title="Permanent link">&para;</a></h3>
+<p>Its brief, then nothing more when every lock is taken. A refusal is one
+FAIL entry per held host, and the command exits non-zero:</p>
+<div class="highlight"><pre><span></span><code>9          11:22:10 [wgh-lab] lock the hosts
+9          11:22:10 [wgh-lab] FAIL hv1 is held by pid 4123, wgh-lab build -only 'ubuntu-*', since 11:20; wgh-lab stop, or wait for it
+</code></pre></div>
+<p>The admin page refuses with the same words, and offers Wait and Stop.</p>
+<p><code>docs/tasks.md</code> gets task 9 under each command that takes it.</p>
+<h2 id="status">Status<a class="headerlink" href="#status" title="Permanent link">&para;</a></h2>
+<p><code>wgh-lab status</code> adds, per host, who holds it, if anyone:
+<code>hv1 … held by pid 4123, wgh-lab build -only 'ubuntu-*', since 11:20</code>.</p>
+<h2 id="tests-offline">Tests (offline)<a class="headerlink" href="#tests-offline" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Two holders: a second process (a test helper re-running the test
+  binary) can't take a held host, and the refusal names the first's pid,
+  command and start time.</li>
+<li>A holder that's killed (<code>SIGKILL</code>) frees the host at once, and the next
+  taker doesn't believe the contents it left.</li>
+<li>Disjoint hosts are taken at once; overlapping ones are refused, and the
+  refused command keeps none of the locks it took.</li>
+<li>Which hosts each command locks, from fixture plans (<code>build -only</code> on one
+  host's editions, a plain <code>run</code>, <code>delete -purge</code>, <code>media -from</code>).</li>
+<li><code>clean</code> is refused when any host is held, naming it, and cleans
+  nothing.</li>
+<li>A run whose machines on a host all skip as passed doesn't lock that
+  host.</li>
+<li>A script (<code>tools/lab/testdata/script/</code>, testscript) holds a host's
+  lock with a custom script command and shows <code>wgh-lab clean</code> and a
+  suite command on that host refused with the holder named, while
+  <code>status</code>, <code>list</code> and <code>jobs</code> still run.</li>
+<li>Children don't inherit the lock: a process the holder starts doesn't
+  keep the host held after the holder exits.</li>
+</ul>
+<h2 id="decided-1-december">Decided (1 December)<a class="headerlink" href="#decided-1-december" title="Permanent link">&para;</a></h2>
+<ul>
+<li>A command that needs a held host is refused at once, naming the
+  holder; nothing waits. The lock applies only to commands that change
+  something on a host.</li>
+<li>A run (and each suite command) locks only the hosts it will test:
+  those with a machine left after <code>-only</code> and skip-passed.</li>
+<li><code>packages</code> and <code>publish</code> take no lock.</li>
+<li><code>clean</code> meeting a held host is refused whole, cleaning nothing (the
+  28 November draft had it skip the held host and clean the others).</li>
+</ul>
+<h2 id="not-in-this-spec">Not in this spec<a class="headerlink" href="#not-in-this-spec" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Locks across machines or users (one user, one machine).</li>
+<li>Waiting or queueing for a held host.</li>
+<li>The gateway: every host's connect tests enrol on it; it isn't locked.</li>
+<li>Two <code>add</code>/<code>delete</code> edits of the plan at once.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    <script id="__config" type="application/json">{"base": "../..", "features": ["navigation.sections", "toc.follow", "search.highlight", "content.code.copy", "content.code.annotate"], "search": "../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.88dd0f4e.min.js"></script>
+      
+    
+  </body>
+</html>
