@@ -7,7 +7,14 @@ const { spawn, execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { chromium } = require("playwright");
+let playwright;
+try {
+  playwright = require("playwright");
+} catch {
+  // Shakedown-only: reuse the spike bench's install, no new dependency.
+  playwright = require("/Users/rtfmoz/github/wgh-admin-spikes/pw/node_modules/playwright");
+}
+const { chromium } = playwright;
 
 const ROOT = "/Users/rtfmoz/github/wgh-admin";
 const Better = require(ROOT + "/node_modules/better-sqlite3");

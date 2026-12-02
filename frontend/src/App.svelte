@@ -127,7 +127,7 @@
       <table><thead><tr><th>Host</th><th>Edition</th><th>Arch</th><th>Result</th><th>Made</th><th class="num">Secs</th><th>Time</th></tr></thead>
       <tbody>{#each builds as b (b.host + "/" + b.edition + "/" + b.time)}<tr><td>{b.host}</td><td>{b.edition}</td><td>{b.arch}</td><td>{b.result}</td><td>{b.made}</td><td class="num">{b.seconds}</td><td>{b.time}</td></tr>{/each}</tbody></table>
     {:else if tab === "inventory"}
-      <h2>Inventory (native — no lab call)</h2>
+      <h2>Inventory</h2>
       <form class="filters" on:submit|preventDefault={loadTab}>
         <label>-only <input size="24" bind:value={invOnly} on:input={loadTab} placeholder="debian-13-*,hv1/*-cloud" /></label>
       </form>
