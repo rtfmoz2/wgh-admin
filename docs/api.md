@@ -9,7 +9,7 @@ All endpoints are `GET` and read-only except where noted. Errors are
 | `/api/tree` | Nav tree: `[{host, edition, n}]` per real base lane |
 | `/api/series?kind=&host=&edition=` | Test series table (top 20 by row count) |
 | `/api/builds` | Builds table (latest 20) |
-| `/api/inventory` | Native `wgh-lab list`: every base with state/made/tested/install/size/pid |
+| `/api/inventory?only=` | Native `wgh-lab list`: every base with state/made/tested/install/size/pid, narrowed by comma-separated `*` globs (`debian-13-*`, `hv1/*-cloud`) — the lab's own `list` has no `-only`, so this filter lives here |
 | `/api/runs` | Recent runs (latest 10) |
 | `/api/lab` | Full `wgh-lab list` output (truncated at 40 lines) |
 | `/api/preview?command=&only=&…` | Allowlisted `-dry-run` preview, or a 400 refusal with why |

@@ -11,6 +11,7 @@
   let command = "run", only = "", keep = false, force = false, debug = false;
   let tree = [], series = [], seriesErr = null, builds = [], inv = [], runs = [], lab = null, preview = null;
   let pill = "idle";
+  let invOnly = "";
   // Startup token for POSTs (fetched once; another site can't read it,
   // so it can't start or stop runs). Running command + last action
   // message for the Run tab.
@@ -33,7 +34,7 @@
   async function loadTab() {
     if (tab === "results") await loadResults();
     if (tab === "builds") builds = (await get("/api/builds")).builds;
-    if (tab === "inventory") inv = (await get("/api/inventory")).inventory;
+    if (tab === "inventory") inv = (await get("/api/inventory" + (invOnly ? "?only=" + encodeURIComponent(invOnly) : ""))).inventory;
     if (tab === "status") runs = (await get("/api/runs")).runs;
     if (tab === "run") lab = await get("/api/lab").catch((e) => ({ error: String(e.message || e) }));
   }
@@ -127,6 +128,9 @@
       <tbody>{#each builds as b (b.host + "/" + b.edition + "/" + b.time)}<tr><td>{b.host}</td><td>{b.edition}</td><td>{b.arch}</td><td>{b.result}</td><td>{b.made}</td><td class="num">{b.seconds}</td><td>{b.time}</td></tr>{/each}</tbody></table>
     {:else if tab === "inventory"}
       <h2>Inventory (native — no lab call)</h2>
+      <form class="filters" on:submit|preventDefault={loadTab}>
+        <label>-only <input size="24" bind:value={invOnly} on:input={loadTab} placeholder="debian-13-*,hv1/*-cloud" /></label>
+      </form>
       <p>{readyCount} of {inv.length} base images are ready.</p>
       <table><thead><tr><th>Edition</th><th>Lane</th><th>OS</th><th>Arch</th><th>State</th><th>Made</th><th>Tested</th><th>Install</th><th>Size</th><th>PID</th></tr></thead>
       <tbody>{#each inv as r (r.lane + "/" + r.edition)}<tr><td>{r.edition}</td><td>{r.lane}</td><td>{r.os}</td><td>{r.arch}</td><td>{r.state}</td><td>{r.made}</td><td>{r.tested}</td><td>{r.install}</td><td class="num">{r.size}</td><td class="num">{r.pid || "-"}</td></tr>{/each}</tbody></table>
@@ -138,7 +142,7 @@
         <label><input type="checkbox" bind:checked={keep} /> -keep</label>
         <label><input type="checkbox" bind:checked={force} /> -force</label>
         <button class="action" type="submit">Preview</button>
-        <button class="action" type="button" on:click={doStart} disabled={!token || !!running}>Start</button>
+        <button class="action" type="button" on:click={doStart} disabled={!token} title={running ? "a run is already under way — the server will refuse" : "start this command"}>Start</button>
       </form>
       {#if running}<p>Running: <strong>{running.display}</strong> — <button type="button" on:click={() => doStop(false)}>Stop</button> <button type="button" on:click={() => doStop(true)}>Stop now</button></p>{/if}
       {#if runMsg}<p>{runMsg}</p>{/if}

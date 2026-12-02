@@ -270,8 +270,22 @@ function pidAlive(pid) {
   }
 }
 
+/**
+ * Shell-style -only matching for the inventory: comma-separated globs
+ * (`*` wildcards), each tested against the edition and the lane/edition
+ * key — so `debian-13-*` and `hv1/*-cloud` both do what you'd expect.
+ * The lab's own `list` has no -only flag; this filter lives here.
+ */
+function matchOnly(edition, key, only) {
+  if (!only) return true;
+  return only.split(",").map((g) => g.trim()).filter(Boolean).some((glob) => {
+    const re = new RegExp("^" + glob.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$");
+    return re.test(edition) || re.test(key);
+  });
+}
+
 /** Every base image on every lane, with the columns `wgh-lab list` shows. */
-function inventory() {
+function inventory(only) {
   const root = vmRoot();
   const tested = q(`SELECT host, edition, MAX(time) AS t FROM results WHERE suite='connect' AND result='pass' GROUP BY host, edition`);
   const testedByBase = {};
@@ -291,6 +305,7 @@ function inventory() {
       const info = infoFields(path.join(dir, e.name));
       if (!("edition" in info)) continue; // locks/, logs/, iso/ etc. are not bases
       const key = lane === "mac" ? e.name : lane + "/" + e.name;
+      if (!matchOnly(e.name, key, only)) continue;
 
       let size = "";
       try {
@@ -371,7 +386,7 @@ function createServer() {
         const r = json({ builds: builds() });
         res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
       } else if (url.pathname === "/api/inventory") {
-        const r = json({ inventory: inventory() });
+        const r = json({ inventory: inventory(params.only) });
         res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
       } else if (url.pathname === "/api/tree") {
         const r = json({ tree: treeLanes() });
@@ -542,7 +557,7 @@ if (require.main === module) {
 
 module.exports = {
   createServer, closeDbs, humanSize, buildArgs, previewArgs, inventory, treeLanes,
-  series, builds, runs, CMD_MAP, stopRun, startRun, runningState,
+  series, builds, runs, CMD_MAP, stopRun, startRun, runningState, matchOnly,
   getToken: () => token,
   setSpawnChild: (fn) => { spawnChild = fn; },
 };

@@ -60,6 +60,15 @@ test("series/builds/runs read the fixture DB", { skip: false }, () => {
   S.closeDbs();
 });
 
+test("matchOnly follows shell glob rules", () => {
+  assert.ok(S.matchOnly("ed-a", "ed-a", ""));
+  assert.ok(S.matchOnly("ed-a", "ed-a", "ed-*"));
+  assert.ok(S.matchOnly("ed-a", "hv1/ed-a", "hv1/*"));
+  assert.ok(S.matchOnly("ed-a", "hv1/ed-a", "ed-b,hv1/ed-a"));
+  assert.ok(!S.matchOnly("ed-a", "ed-a", "ed-b"));
+  assert.ok(!S.matchOnly("ed-a", "hv1/ed-a", "mac/*"));
+});
+
 test("inventory reads info files, sizes, states — and the tree has no phantom host", () => {
   const fx = fixtureLab();
   process.env.RESULTS_DB = fx.dbFile;
@@ -77,6 +86,11 @@ test("inventory reads info files, sizes, states — and the tree has no phantom 
   const tree = S.treeLanes();
   assert.deepEqual(tree.map((t) => t.host).sort(), ["hv1", "mac"]);
   assert.ok(!tree.some((t) => !t.host || !t.edition), "no empty host/edition in tree");
+  const filtered = S.inventory("ed-a");
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].edition, "ed-a");
+  assert.equal(S.inventory("hv1/*").length, 1);
+  assert.equal(S.inventory("nope-*").length, 0);
   S.closeDbs();
 });
 
