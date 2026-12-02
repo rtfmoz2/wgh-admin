@@ -12,6 +12,10 @@ All endpoints are `GET` and read-only except where noted. Errors are
 | `/api/inventory?only=` | Native `wgh-lab list`: every base with state/made/tested/install/size/pid, narrowed by comma-separated globs (`debian-13-*`, `hv1/*-cloud`, `?` for one char; a bare word matches anywhere, so `debian` finds every debian base) — the lab's own `list` has no `-only`, so this filter lives here |
 | `/api/runs` | Recent runs (latest 10) |
 | `/api/lab` | Full `wgh-lab list` output (truncated at 40 lines) |
+| `GET /api/token` | Startup CSRF token; the page fetches it once and posts it back with every action |
+| `GET /api/state` | The running command, if any: `{display, started}` or `{running: null}` |
+| `POST /api/start` | Start a command (token + allowlisted form). 409 names the run already under way |
+| `POST /api/stop` | Ask the run to finish; `{"force": true}` interrupts it instead |
 | `/api/preview?command=&only=&…` | Allowlisted `-dry-run` preview, or a 400 refusal with why |
 | `/events` | Server-sent tick every 2 s: `{"t","c" (rows),"m" (max id)}` |
 

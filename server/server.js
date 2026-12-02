@@ -573,6 +573,15 @@ async function stopRun(force) {
 
 if (require.main === module) {
   const port = Number(process.env.PORT || 8470);
+  // Fail fast on a broken install: if the native driver can't load
+  // (e.g. server started under the wrong Node — needs v22+, see
+  // .nvmrc), say so once at boot instead of 500ing every DB endpoint.
+  try {
+    new Database(":memory:").exec("SELECT 1");
+  } catch (e) {
+    console.error("wgh-admin cannot start: better-sqlite3 failed to load. Run under Node 22 (`nvm use`) and reinstall deps (`npm rebuild better-sqlite3` or `npm ci`).\n" + String((e && e.message) || e).split("\n")[0]);
+    process.exit(1);
+  }
   const srv = createServer();
   srv.listen(port, "127.0.0.1", () => {
     const addr = srv.address();
