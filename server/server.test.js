@@ -11,6 +11,9 @@ const S = require("./server.js");
 
 function fixtureLab() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "wgh-admin-test-"));
+  // Point the plan lookup at a scratch dir (no plan.yaml unless a test
+  // writes one): the real ~/.wgh-lab/config must never leak into tests.
+  process.env.WGH_LAB_CONFIG = path.join(root, "config");
   const vms = path.join(root, "vms");
   fs.mkdirSync(path.join(vms, "ed-a"), { recursive: true });
   fs.mkdirSync(path.join(vms, "hv1", "ed-b"), { recursive: true });
@@ -113,6 +116,43 @@ test("inventory reads info files, sizes, states — and the tree has no phantom 
   assert.equal(filtered[0].edition, "ed-a");
   assert.equal(S.inventory("hv1/*").length, 1);
   assert.equal(S.inventory("nope-*").length, 0);
+  S.closeDbs();
+});
+
+test("inventory shows plan entries with no folder as missing", () => {
+  const fx = fixtureLab();
+  fs.mkdirSync(path.join(fx.root, "config"), { recursive: true });
+  fs.writeFileSync(path.join(fx.root, "config", "plan.yaml"), [
+    "hosts:",
+    "  hv1:",
+    "    arch: x86_64",
+    "    driver: proxmox",
+    "    bases:",
+    "      - ed-b",
+    "      - ed-gone-remote",
+    "bases:",
+    "  - ed-a",
+    "  - ed-gone",
+    "",
+  ].join("\n"));
+  process.env.RESULTS_DB = fx.dbFile;
+  process.env.WGH_VMS = fx.vms;
+  S.closeDbs();
+  const inv = S.inventory();
+  assert.equal(inv.length, 4);
+  const byKey = Object.fromEntries(inv.map((r) => [(r.lane === "mac" ? r.edition : r.lane + "/" + r.edition), r]));
+  assert.equal(byKey["ed-a"].state, "ready");
+  assert.equal(byKey["hv1/ed-b"].state, "failed");
+  assert.deepEqual(
+    [byKey["ed-gone"].lane, byKey["ed-gone"].os, byKey["ed-gone"].arch, byKey["ed-gone"].state, byKey["ed-gone"].size, byKey["ed-gone"].pid],
+    ["mac", "Mac", "arm64", "missing", "-", 0]
+  );
+  assert.deepEqual(
+    [byKey["hv1/ed-gone-remote"].lane, byKey["hv1/ed-gone-remote"].os, byKey["hv1/ed-gone-remote"].arch, byKey["hv1/ed-gone-remote"].state],
+    ["hv1", "Proxmox", "x86_64", "missing"]
+  );
+  assert.equal(inv.filter((r) => r.state === "ready").length, 1);
+  assert.equal(S.inventory("hv1/*").length, 2);
   S.closeDbs();
 });
 
