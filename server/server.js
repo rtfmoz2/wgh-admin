@@ -11,7 +11,7 @@
 // It never imports lab code and never writes lab state. Run with:
 //   node server/server.js            (PORT env, default 8470)
 // Test with:
-//   npm test                         (node:test, offline fixtures)
+//   npm test.                        (node:test, offline fixtures)
 //
 // Requires Node 22+ (uses node:http, node:child_process, node:test)
 // and one dependency: better-sqlite3 (prebuilt binaries, no compiler).
@@ -45,8 +45,59 @@ function closeDbs() {
 /** Root of the lab's on-disk state (base folders, locks, results.db). */
 const vmRoot = () => process.env.WGH_VMS || `${process.env.HOME}/.cache/wgh-vms`;
 
-/** The wgh-lab binary to shell out to for command and control. */
-const labBin = () => process.env.WGH_LAB_BIN || "/Users/rtfmoz/github/wgh-admin-spikes/bin/wgh-lab";
+/**
+ * The wgh-lab binary to shell out to for command and control, looked up
+ * on PATH by default (override with WGH_LAB_BIN, e.g. a scratch build).
+ */
+const labBin = () => process.env.WGH_LAB_BIN || "wgh-lab";
+
+/** Path of the lab-wide log children append to (lab's own convention). */
+const labLog = () => path.join(vmRoot(), "logs", "lab.log");
+
+// ---------------------------------------------------------------------------
+// Runner state: at most one lab-changing child at a time (single writer).
+// Only this module touches `running`; every read goes through
+// runningState(), which reaps a finished child first.
+// ---------------------------------------------------------------------------
+
+/** CSRF-style token minted at startup. Pages fetch it same-origin and
+  must POST it back with every action, so another site open in the
+  browser can't start or stop runs. */
+const token = require("node:crypto").randomBytes(16).toString("hex");
+
+/** The one running change, if any: {display, child, started}. */
+let running = null;
+
+/** Start one lab command as a child of this server (spawn seam: tests
+  replace it with a fake; production shells out to wgh-lab itself). */
+let spawnChild = (args) => {
+  fs.mkdirSync(path.dirname(labLog()), { recursive: true });
+  const log = fs.openSync(labLog(), "a");
+  const { spawn } = require("node:child_process");
+  const child = spawn(labBin(), args, { stdio: ["ignore", log, log] });
+  child.on("error", () => {});
+  return child;
+};
+
+/** The running change, or null (reaps a finished child first). A child
+  whose exitCode or signalCode is set has ended one way or another. */
+function runningState() {
+  if (running && (running.child.exitCode !== null || running.child.signalCode !== null)) running = null;
+  return running;
+}
+
+/** Record cmd as the running change; a second start names what's running. */
+function startRun(display, child) {
+  const cur = runningState();
+  if (cur) {
+    throw Object.assign(new Error(`${cur.display} is running (since ${cur.started.toLocaleTimeString()}); wait for it or stop it first`), { code: 409 });
+  }
+  const r = { display, child, started: new Date() };
+  child.on("exit", () => { if (running === r) running = null; });
+  child.on("error", () => { if (running === r) running = null; });
+  running = r;
+  return r;
+}
 
 /** Escape text for embedding in HTML. */
 const esc = (s) =>
@@ -115,10 +166,10 @@ function runs() {
 // ---------------------------------------------------------------------------
 
 /**
- * Build the child command for a Run-tab form: [wgh-lab-cmd, ...flags, -dry-run].
+ * Build the child command for a Run-tab form: [wgh-lab-cmd, ...flags].
  * Throws a human-readable refusal for anything off the allowlist.
  */
-function previewArgs(f) {
+function buildArgs(f) {
   const cmd = CMD_MAP[f.command];
   if (!cmd) throw new Error(`unknown command ${JSON.stringify(f.command || "")}`);
   const flags = [];
@@ -134,7 +185,44 @@ function previewArgs(f) {
     if (f.reboot) flags.push("-reboot");
   }
   if (f.force) flags.push("-force");
-  return [cmd, ...flags, "-dry-run"];
+  return [cmd, ...flags];
+}
+
+/** The preview is the same command with -dry-run: list what would run. */
+function previewArgs(f) {
+  return [...buildArgs(f), "-dry-run"];
+}
+
+/** Read a JSON request body ({} when empty or unparseable — the form
+  fields, not the token, are what matters for error messages). */
+function readJsonBody(req) {
+  return new Promise((resolve) => {
+    let raw = "";
+    req.on("data", (c) => { raw += c; if (raw.length > 1e6) req.destroy(); });
+    req.on("end", () => {
+      try {
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        resolve({});
+      }
+    });
+    req.on("error", () => resolve({}));
+  });
+}
+
+/** Refuse anything but a token-carrying POST. Returns the parsed body
+  when the handler may proceed; otherwise it has already answered. */
+async function checkAction(req, res) {
+  if (req.method !== "POST") {
+    res.writeHead(405, { "Content-Type": "application/json" }).end('{"error":"use POST"}');
+    return null;
+  }
+  const body = await readJsonBody(req);
+  if (body.token !== token) {
+    res.writeHead(403, { "Content-Type": "application/json" }).end('{"error":"bad token: reload the page and try again"}');
+    return null;
+  }
+  return body;
 }
 
 // ---------------------------------------------------------------------------
@@ -185,8 +273,40 @@ function pidAlive(pid) {
   }
 }
 
+/**
+ * A shell-style glob (`*` for any run, `?` for one char) as a RegExp.
+ * Characters are translated one by one so escapes can never eat a
+ * wildcard (a naive split-then-escape turns `?` into a literal).
+ */
+function globToRegExp(glob) {
+  let out = "";
+  for (const ch of glob) {
+    if (ch === "*") out += ".*";
+    else if (ch === "?") out += ".";
+    else out += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp("^" + out + "$", "i");
+}
+
+/**
+ * -only matching for the inventory: comma-separated globs, each tested
+ * against the edition and the lane/edition key — so `debian-13-*` and
+ * `hv1/*-cloud` both do what you'd expect. A bare word with no wildcards
+ * matches anywhere inside (typing `debian` finds every debian base);
+ * matching is case-insensitive, like a human typing. The lab's own
+ * `list` has no -only flag, so this filter lives here.
+ */
+function matchOnly(edition, key, only) {
+  if (!only) return true;
+  return only.split(",").map((g) => g.trim()).filter(Boolean).some((glob) => {
+    if (!/[*?]/.test(glob)) glob = `*${glob}*`;
+    const re = globToRegExp(glob);
+    return re.test(edition) || re.test(key);
+  });
+}
+
 /** Every base image on every lane, with the columns `wgh-lab list` shows. */
-function inventory() {
+function inventory(only) {
   const root = vmRoot();
   const tested = q(`SELECT host, edition, MAX(time) AS t FROM results WHERE suite='connect' AND result='pass' GROUP BY host, edition`);
   const testedByBase = {};
@@ -206,6 +326,7 @@ function inventory() {
       const info = infoFields(path.join(dir, e.name));
       if (!("edition" in info)) continue; // locks/, logs/, iso/ etc. are not bases
       const key = lane === "mac" ? e.name : lane + "/" + e.name;
+      if (!matchOnly(e.name, key, only)) continue;
 
       let size = "";
       try {
@@ -286,7 +407,7 @@ function createServer() {
         const r = json({ builds: builds() });
         res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
       } else if (url.pathname === "/api/inventory") {
-        const r = json({ inventory: inventory() });
+        const r = json({ inventory: inventory(params.only) });
         res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
       } else if (url.pathname === "/api/tree") {
         const r = json({ tree: treeLanes() });
@@ -309,14 +430,60 @@ function createServer() {
           const r = json({ error: String((e && e.message) || e) }, 400);
           res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
         }
-      } else if (url.pathname === "/events") {
-        // Live tail: row count every 2s over server-sent events. The page
-        // diffs this against what it shows; it never re-fetches tables.
+      } else if (url.pathname === "/api/token") {
+      // Same-origin pages fetch this once and POST it back with every
+      // action. Another site can't read it (no CORS), so it can't act.
+      const r = json({ token });
+      res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+    } else if (url.pathname === "/api/state") {
+      const cur = runningState();
+      const r = json({ running: cur ? { display: cur.display, started: cur.started.toISOString() } : null });
+      res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+    } else if (url.pathname === "/api/start") {
+      const body = await checkAction(req, res);
+      if (!body) return;
+      let args;
+      try {
+        args = buildArgs(body);
+      } catch (e) {
+        const r = json({ error: String((e && e.message) || e) }, 400);
+        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+        return;
+      }
+      const display = "wgh-lab " + args.join(" ");
+      let child;
+      try {
+        child = spawnChild(args);
+      } catch (e) {
+        const r = json({ error: "can't start: " + String((e && e.message) || e) }, 500);
+        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+        return;
+      }
+      try {
+        startRun(display, child);
+      } catch (e) {
+        try { child.kill("SIGKILL"); } catch { /* already gone */ }
+        const r = json({ error: String((e && e.message) || e) }, e.code === 409 ? 409 : 500);
+        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+        return;
+      }
+      const r = json({ started: display });
+      res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+    } else if (url.pathname === "/api/stop") {
+      const body = await checkAction(req, res);
+      if (!body) return;
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ msg: await stopRun(!!body.force) }));
+    } else if (url.pathname === "/events") {
+        // Live tail: row count (and the running command, if any) every 2
+        // seconds over server-sent events. The page updates its pill from
+        // this; it never re-fetches tables for liveness.
         res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
         const tick = () => {
           try {
             const row = q("SELECT COUNT(*) AS c, MAX(id) AS m FROM results")[0];
-            res.write(`data: ${JSON.stringify({ t: new Date().toISOString(), ...row })}\n\n`);
+            const cur = runningState();
+            const run = cur ? { display: cur.display, started: cur.started.toISOString() } : null;
+            res.write(`data: ${JSON.stringify({ t: new Date().toISOString(), ...row, run })}\n\n`);
           } catch {
             /* next tick */
           }
@@ -370,9 +537,48 @@ function serveFrontend(req, res, pathname) {
   });
 }
 
+/**
+ * Ask the running change to finish (graceful), or interrupt it (force).
+ * Graceful goes through `wgh-lab stop` so the lab's own coordination
+ * applies; force does the same with `stop -force` plus SIGINT to our
+ * own child as backup, then waits for it to die (10 s).
+ */
+async function stopRun(force) {
+  const cur = runningState();
+  if (!cur) return "no run is under way";
+  if (force) {
+    try {
+      await run(labBin(), ["stop", "-force"]);
+    } catch (e) {
+      /* the lab stop failing must not wedge us: SIGINT below still lands */
+    }
+    try {
+      if (cur.child.exitCode === null) cur.child.kill("SIGINT");
+    } catch {
+      /* already gone */
+    }
+    const deadline = Date.now() + 10_000;
+    while (runningState() === cur && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+    runningState();
+    return running ? "still stopping " + cur.display : "interrupted " + cur.display;
+  }
+  try {
+    const out = await run(labBin(), ["stop"]);
+    const line = String(out).trim().split("\n").pop() || "";
+    return line ? "asked to finish: " + line : "asked " + cur.display + " to finish what it is running and start no more";
+  } catch (e) {
+    return "stop said: " + String((e && e.message) || e);
+  }
+}
+
 if (require.main === module) {
   const port = Number(process.env.PORT || 8470);
   createServer().listen(port, "127.0.0.1", () => console.log(`wgh-admin on http://127.0.0.1:${port}/`));
 }
 
-module.exports = { createServer, closeDbs, humanSize, previewArgs, inventory, treeLanes, series, builds, runs, CMD_MAP };
+module.exports = {
+  createServer, closeDbs, humanSize, buildArgs, previewArgs, inventory, treeLanes,
+  series, builds, runs, CMD_MAP, stopRun, startRun, runningState, matchOnly,
+  getToken: () => token,
+  setSpawnChild: (fn) => { spawnChild = fn; },
+};

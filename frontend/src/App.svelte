@@ -11,6 +11,13 @@
   let command = "run", only = "", keep = false, force = false, debug = false;
   let tree = [], series = [], seriesErr = null, builds = [], inv = [], runs = [], lab = null, preview = null;
   let pill = "idle";
+  let invOnly = "";
+  // Startup token for POSTs (fetched once; another site can't read it,
+  // so it can't start or stop runs). Running command + last action
+  // message for the Run tab.
+  let token = "";
+  let running = null;
+  let runMsg = null;
 
   async function get(path) {
     const r = await fetch(API + path);
@@ -27,19 +34,24 @@
   async function loadTab() {
     if (tab === "results") await loadResults();
     if (tab === "builds") builds = (await get("/api/builds")).builds;
-    if (tab === "inventory") inv = (await get("/api/inventory")).inventory;
+    if (tab === "inventory") inv = (await get("/api/inventory" + (invOnly ? "?only=" + encodeURIComponent(invOnly) : ""))).inventory;
     if (tab === "status") runs = (await get("/api/runs")).runs;
     if (tab === "run") lab = await get("/api/lab").catch((e) => ({ error: String(e.message || e) }));
   }
   async function mount() {
+    token = await get("/api/token").then((d) => d.token).catch(() => "");
     tree = (await get("/api/tree").catch(() => ({ tree: [] }))).tree;
     await loadTab();
     // Live count over server-sent events (the server's /events ticks
-    // the row count; the page never re-fetches tables for this).
+    // the row count plus the running command; the page never
+    // re-fetches tables for this).
     const es = new EventSource(API + "/events");
     es.onmessage = (e) => {
       const m = JSON.parse(e.data);
-      pill = `live · ${m.c} rows · ${m.t.slice(11, 19)}`;
+      running = m.run;
+      pill = m.run
+        ? `${m.run.display} (since ${m.run.started.slice(11, 16)})`
+        : `live · ${m.c} rows · ${m.t.slice(11, 19)}`;
     };
   }
   mount();
@@ -61,6 +73,28 @@
     if (debug) p.set("debug", "1");
     const r = await fetch(`${API}/api/preview?${p}`);
     preview = await r.json();
+    runMsg = null;
+  }
+  async function postAction(path, fields) {
+    const r = await fetch(API + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, ...fields }),
+    });
+    return r.json();
+  }
+  // Start runs the previewed command as the server's child; its output
+  // goes to the lab log like any run's. A second start while one runs
+  // is refused naming what's running (single writer).
+  async function doStart() {
+    runMsg = null;
+    const r = await postAction("/api/start", { command, only, keep, force, debug });
+    runMsg = r.started ? "started " + r.started : r.error;
+  }
+  async function doStop(force) {
+    runMsg = null;
+    const r = await postAction("/api/stop", force ? { force: true } : {});
+    runMsg = r.msg || r.error;
   }
   function pick(h, ed) {
     kind = ""; host = h; edition = ed; tab = "results"; loadTab();
@@ -69,7 +103,7 @@
 </script>
 
 <header class="top"><span class="logo">wgh-admin</span><span class="sp"></span><span class:pill={true} class:live={pill !== "idle"}>{pill}</span></header>
-<div class="tabbar">{#each TABS as t (t)}<button class:on={tab === t} on:click={() => { tab = t; loadTab(); }}>{t[0].toUpperCase() + t.slice(1)}</button>{/each}</div>
+<div class="tabbar"><span class="tablabel" title="The lane tree on the left">Library</span><div class="tabbuttons">{#each TABS as t (t)}<button class:on={tab === t} on:click={() => { tab = t; loadTab(); }}>{t[0].toUpperCase() + t.slice(1)}</button>{/each}</div></div>
 <div class="main">
   <aside class="tree">
     {#each byHost as [h, rows] (h)}
@@ -93,7 +127,10 @@
       <table><thead><tr><th>Host</th><th>Edition</th><th>Arch</th><th>Result</th><th>Made</th><th class="num">Secs</th><th>Time</th></tr></thead>
       <tbody>{#each builds as b (b.host + "/" + b.edition + "/" + b.time)}<tr><td>{b.host}</td><td>{b.edition}</td><td>{b.arch}</td><td>{b.result}</td><td>{b.made}</td><td class="num">{b.seconds}</td><td>{b.time}</td></tr>{/each}</tbody></table>
     {:else if tab === "inventory"}
-      <h2>Inventory (native — no lab call)</h2>
+      <h2>Inventory</h2>
+      <form class="filters" on:submit|preventDefault={loadTab}>
+        <label>Filter: <input size="24" bind:value={invOnly} on:input={loadTab} placeholder="debian-13-*,hv1/*-cloud" /></label>
+      </form>
       <p>{readyCount} of {inv.length} base images are ready.</p>
       <table><thead><tr><th>Edition</th><th>Lane</th><th>OS</th><th>Arch</th><th>State</th><th>Made</th><th>Tested</th><th>Install</th><th>Size</th><th>PID</th></tr></thead>
       <tbody>{#each inv as r (r.lane + "/" + r.edition)}<tr><td>{r.edition}</td><td>{r.lane}</td><td>{r.os}</td><td>{r.arch}</td><td>{r.state}</td><td>{r.made}</td><td>{r.tested}</td><td>{r.install}</td><td class="num">{r.size}</td><td class="num">{r.pid || "-"}</td></tr>{/each}</tbody></table>
@@ -105,7 +142,10 @@
         <label><input type="checkbox" bind:checked={keep} /> -keep</label>
         <label><input type="checkbox" bind:checked={force} /> -force</label>
         <button class="action" type="submit">Preview</button>
+        <button class="action" type="button" on:click={doStart} disabled={!token} title={running ? "a run is already under way — the server will refuse" : "start this command"}>Start</button>
       </form>
+      {#if running}<p>Running: <strong>{running.display}</strong> — <button type="button" on:click={() => doStop(false)}>Stop</button> <button type="button" on:click={() => doStop(true)}>Stop now</button></p>{/if}
+      {#if runMsg}<p>{runMsg}</p>{/if}
       {#if preview}{#if preview.error}<h3>Refused</h3><pre>{preview.error}</pre>{:else}<h3>{preview.command}</h3><pre>{preview.output}</pre>{/if}{/if}
       <h2>Command output: wgh-lab list</h2>
       <pre>{lab?.output || lab?.error}</pre>
