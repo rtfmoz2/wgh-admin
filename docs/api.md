@@ -1,0 +1,19 @@
+# API
+
+All endpoints are `GET` and read-only except where noted. Errors are
+`{"error": "..."}` with a 4xx/5xx status.
+
+| Endpoint | What it answers |
+|---|---|
+| `/api/health` | `{"ok": true}` — for smoke checks |
+| `/api/tree` | Nav tree: `[{host, edition, n}]` per real base lane |
+| `/api/series?kind=&host=&edition=` | Test series table (top 20 by row count) |
+| `/api/builds` | Builds table (latest 20) |
+| `/api/inventory` | Native `wgh-lab list`: every base with state/made/tested/install/size/pid |
+| `/api/runs` | Recent runs (latest 10) |
+| `/api/lab` | Full `wgh-lab list` output (truncated at 40 lines) |
+| `/api/preview?command=&only=&…` | Allowlisted `-dry-run` preview, or a 400 refusal with why |
+| `/events` | Server-sent tick every 2 s: `{"t","c" (rows),"m" (max id)}` |
+
+Everything else serves `frontend/dist` (the built Svelte app); unknown
+non-API paths fall back to a build hint when `dist/` is absent.

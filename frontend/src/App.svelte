@@ -1,0 +1,118 @@
+<script>
+
+
+  // Same origin: the server hosts this bundle next to /api, so no
+  // absolute URL and no CORS workaround (unlike the spike).
+  const API = "";
+  const TABS = ["results", "builds", "inventory", "run", "status"];
+
+  let tab = "results";
+  let kind = "", host = "", edition = "";
+  let command = "run", only = "", keep = false, force = false, debug = false;
+  let tree = [], series = [], seriesErr = null, builds = [], inv = [], runs = [], lab = null, preview = null;
+  let pill = "idle";
+
+  async function get(path) {
+    const r = await fetch(API + path);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }
+  async function loadResults() {
+    seriesErr = null;
+    try {
+      const q = new URLSearchParams({ kind, host, edition });
+      series = (await get(`/api/series?${q}`)).series;
+    } catch (e) { seriesErr = String(e.message || e); }
+  }
+  async function loadTab() {
+    if (tab === "results") await loadResults();
+    if (tab === "builds") builds = (await get("/api/builds")).builds;
+    if (tab === "inventory") inv = (await get("/api/inventory")).inventory;
+    if (tab === "status") runs = (await get("/api/runs")).runs;
+    if (tab === "run") lab = await get("/api/lab").catch((e) => ({ error: String(e.message || e) }));
+  }
+  async function mount() {
+    tree = (await get("/api/tree").catch(() => ({ tree: [] }))).tree;
+    await loadTab();
+    // Live count over server-sent events (the server's /events ticks
+    // the row count; the page never re-fetches tables for this).
+    const es = new EventSource(API + "/events");
+    es.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      pill = `live · ${m.c} rows · ${m.t.slice(11, 19)}`;
+    };
+  }
+  mount();
+
+  $: byHost = (() => {
+    const g = {};
+    for (const r of tree) {
+      const h = r.host || "(local)";
+      (g[h] = g[h] || []).push(r);
+    }
+    return Object.keys(g).sort().map((h) => [h, g[h]]);
+  })();
+  $: readyCount = inv.filter((r) => r.state === "ready").length;
+
+  async function doPreview() {
+    const p = new URLSearchParams({ command, only });
+    if (keep) p.set("keep", "1");
+    if (force) p.set("force", "1");
+    if (debug) p.set("debug", "1");
+    const r = await fetch(`${API}/api/preview?${p}`);
+    preview = await r.json();
+  }
+  function pick(h, ed) {
+    kind = ""; host = h; edition = ed; tab = "results"; loadTab();
+  }
+  function refilter() { loadTab(); }
+</script>
+
+<header class="top"><span class="logo">wgh-admin <span>svelte spike</span></span><span class="sp"></span><span class:pill={true} class:live={pill !== "idle"}>{pill}</span></header>
+<div class="tabbar">{#each TABS as t}<button class:on={tab === t} on:click={() => { tab = t; loadTab(); }}>{t[0].toUpperCase() + t.slice(1)}</button>{/each}</div>
+<div class="main">
+  <aside class="tree">
+    {#each byHost as [h, rows]}
+      <div class="host">{h}</div>
+      <ul>{#each rows as r}<li><a on:click={() => pick(r.host, r.edition)}>{r.edition} ({r.n})</a></li>{/each}</ul>
+    {/each}
+  </aside>
+  <div class="content">
+    {#if tab === "results"}
+      <h2>Results</h2>
+      {#if seriesErr}<div class="refused">{seriesErr}</div>{/if}
+      <form class="filters" on:submit|preventDefault={refilter}>
+        <label>Kind <input size="6" bind:value={kind} on:input={refilter} /></label>
+        <label>Host <input size="10" bind:value={host} on:input={refilter} /></label>
+        <label>Edition <input size="16" bind:value={edition} on:input={refilter} /></label>
+      </form>
+      <table><thead><tr><th>Kind</th><th>Test</th><th>Host</th><th>Edition</th><th>Rows</th><th>Pass</th><th>Fail</th><th>Last</th></tr></thead>
+      <tbody>{#each series as s}<tr><td>{s.kind}</td><td>{s.test}</td><td>{s.host}</td><td>{s.edition}</td><td class="num">{s.n}</td><td class="num">{s.passes}</td><td class="num">{s.fails}</td><td>{s.last_time}</td></tr>{/each}</tbody></table>
+    {:else if tab === "builds"}
+      <h2>Builds</h2>
+      <table><thead><tr><th>Host</th><th>Edition</th><th>Arch</th><th>Result</th><th>Made</th><th class="num">Secs</th><th>Time</th></tr></thead>
+      <tbody>{#each builds as b}<tr><td>{b.host}</td><td>{b.edition}</td><td>{b.arch}</td><td>{b.result}</td><td>{b.made}</td><td class="num">{b.seconds}</td><td>{b.time}</td></tr>{/each}</tbody></table>
+    {:else if tab === "inventory"}
+      <h2>Inventory (native — no lab call)</h2>
+      <p>{readyCount} of {inv.length} base images are ready.</p>
+      <table><thead><tr><th>Edition</th><th>Lane</th><th>OS</th><th>Arch</th><th>State</th><th>Made</th><th>Tested</th><th>Install</th><th>Size</th><th>PID</th></tr></thead>
+      <tbody>{#each inv as r}<tr><td>{r.edition}</td><td>{r.lane}</td><td>{r.os}</td><td>{r.arch}</td><td>{r.state}</td><td>{r.made}</td><td>{r.tested}</td><td>{r.install}</td><td class="num">{r.size}</td><td class="num">{r.pid || "-"}</td></tr>{/each}</tbody></table>
+    {:else if tab === "run"}
+      <h2>Run</h2>
+      <form class="filters" on:submit|preventDefault={doPreview}>
+        <label>Command <select bind:value={command}>{#each ["build", "run", "check", "connect", "smoke", "lifecycle"] as c}<option>{c}</option>{/each}</select></label>
+        <label>-only <input size="24" bind:value={only} placeholder="debian-13-*" /></label>
+        <label><input type="checkbox" bind:checked={keep} /> -keep</label>
+        <label><input type="checkbox" bind:checked={force} /> -force</label>
+        <button class="action" type="submit">Preview</button>
+      </form>
+      {#if preview}{#if preview.error}<h3>Refused</h3><pre>{preview.error}</pre>{:else}<h3>{preview.command}</h3><pre>{preview.output}</pre>{/if}{/if}
+      <h2>Command output: wgh-lab list</h2>
+      <pre>{lab?.output || lab?.error}</pre>
+    {:else if tab === "status"}
+      <h2>Status: recent runs</h2>
+      <table><thead><tr><th>ID</th><th>Kind</th><th>Started</th><th>Command</th><th>Dir</th></tr></thead>
+      <tbody>{#each runs as r}<tr><td class="num">{r.id}</td><td>{r.kind}</td><td>{r.started}</td><td>{r.command}</td><td>{r.dir}</td></tr>{/each}</tbody></table>
+    {/if}
+  </div>
+</div>

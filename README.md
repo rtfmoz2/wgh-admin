@@ -1,30 +1,29 @@
 # wgh-admin
 
-Admin web interface split out from `wgh-lab` 2026-12-02, so `wgh-lab` stays untouched.
+Admin web interface for the [wgh-lab](https://github.com/rtfmoz2/wgh-lab)
+test lab: pick what to build or test, start it, watch it, and review
+results — from a browser instead of the shell.
 
-## Origin
+Stack: **Node 22 + `better-sqlite3`** serves a JSON API and the
+**Svelte** single-page app (Vite build, served same-origin). No imports
+from wgh-lab — the admin talks to the lab the way the shell does.
 
-Copied verbatim from `wgh-lab` uncommitted `serve` work on top of `main`
-(`d83e65c`), before `wgh-lab` was reverted to clean `main`:
+## Quick start
 
-- `serve.go`, `serveapi.go`, `serveviews.go`, `serve_test.go`
-- `testdata/script/serve.txtar`
-- `docs/specs/admin-web-page.md` (the spec)
-- `ORIGIN-wgh-lab-serve.patch` (the tracked-file diff vs `wgh-lab` main:
-  `main.go` serve wiring + `statusTo` refactor, `go.mod`/`go.sum`,
-  `help_test.go`, `script_test.go`, `help.txtar`, spec, CHANGELOG)
+```sh
+npm install          # better-sqlite3 prebuilt binary, no compiler
+npm test             # server suite (offline, seconds)
+npm run build-frontend
+npm start            # http://127.0.0.1:8470
+```
 
-SHA256 at import (must match `wgh-lab` pre-revert values):
+Env overrides: `RESULTS_DB`, `WGH_VMS`, `WGH_LAB_BIN`, `PORT`.
 
-- serve.go `ebe9f246a89d9514e0d3203c6df88ac72bf946344b8dca9651a1143af910888d`
-- serveapi.go `182c13386e51d83531529bf424070c1fb7f64daadf6d7fa135009df38f2c73c9`
-- serveviews.go `7e71b24a8788552c9e23745ceef3b5c28bb5e5a43e8e2c9d91ea8a78f785602f`
-- serve_test.go `fe6b1bdb39f393195993b15441eafd71d243bce525f6d2dd1ea35e67df0dcde1`
-- serve.txtar `e311aaf7bcb29eefbe12352b648aff31452de32fa723a727e200bede3cdf6ab9`
+## Docs
 
-## Status
+`docs/` builds into this site: `sh tools/docs.sh build` (strict) or
+`sh tools/docs.sh serve` for live editing. Start at
+[Overview](docs/index.md) → [Architecture](docs/architecture.md).
 
-Starting point only: the files are `package main` against `wgh-lab`
-internals (`Plan`, `baseJob`, results DB) and do not build standalone
-yet. Next work is decoupling (talk to `wgh-lab` via CLI/files, no
-imports).
+Working rules are in `PROMPT.md` (local-only): one task at a time,
+every change on its own branch, merge only when asked.

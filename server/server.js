@@ -1,0 +1,378 @@
+// wgh-admin server.
+//
+// A small admin web interface for the wgh-lab test lab. It serves the
+// built Svelte frontend (frontend/dist, same origin) and a JSON API over
+// three things the lab already writes:
+//
+//   - results.db ......... test/build history (opened read-only)
+//   - base info files .... per-edition inventory under ~/.cache/wgh-vms
+//   - the wgh-lab binary  command and control (list, -dry-run previews)
+//
+// It never imports lab code and never writes lab state. Run with:
+//   node server/server.js            (PORT env, default 8470)
+// Test with:
+//   npm test                         (node:test, offline fixtures)
+//
+// Requires Node 22+ (uses node:http, node:child_process, node:test)
+// and one dependency: better-sqlite3 (prebuilt binaries, no compiler).
+
+const http = require("node:http");
+const { execFile, execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+const Database = require("better-sqlite3");
+
+// ---------------------------------------------------------------------------
+// Configuration: everything is an env var with a this-Mac default, so the
+// tests can point the whole server at a scratch fixture by setting env.
+// ---------------------------------------------------------------------------
+
+const dbFor = new Map();
+
+/** Open (and cache) the read-only handle for the results database. */
+function db() {
+  const file = process.env.RESULTS_DB || `${process.env.HOME}/.cache/wgh-vms/results.db`;
+  if (!dbFor.has(file)) dbFor.set(file, new Database(file, { readonly: true, fileMustExist: true }));
+  return dbFor.get(file);
+}
+
+/** Close cached handles (tests call this between fixtures). */
+function closeDbs() {
+  for (const d of dbFor.values()) d.close();
+  dbFor.clear();
+}
+
+/** Root of the lab's on-disk state (base folders, locks, results.db). */
+const vmRoot = () => process.env.WGH_VMS || `${process.env.HOME}/.cache/wgh-vms`;
+
+/** The wgh-lab binary to shell out to for command and control. */
+const labBin = () => process.env.WGH_LAB_BIN || "/Users/rtfmoz/github/wgh-admin-spikes/bin/wgh-lab";
+
+/** Escape text for embedding in HTML. */
+const esc = (s) =>
+  String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// The commands the Run tab may start (shell name -> wgh-lab command).
+const CMD_MAP = { build: "bases", run: "run", check: "check", connect: "connect", smoke: "smoke", lifecycle: "lifecycle" };
+
+// Lanes: where a base lives and what runs it. This is a deliberate
+// simplification — the plan owns the real mapping; a lane here is just
+// "this Mac" (mac) or one of the two remote builders (hv1, pc).
+const LANES = { mac: { os: "Mac", arch: "arm64" }, hv1: { os: "Proxmox", arch: "x86_64" }, pc: { os: "Hyper-V", arch: "x86_64" } };
+
+// ---------------------------------------------------------------------------
+// wgh-lab subprocesses: the only way the page starts anything, and the only
+// read of `wgh-lab list`. Stdout wins; stderr is the fallback because
+// `wgh-lab -h` prints usage there with exit code 0.
+// ---------------------------------------------------------------------------
+
+/** Run the lab binary (or any command) and return combined output. */
+function run(cmd, args, timeout = 60000) {
+  return new Promise((resolve, reject) =>
+    execFile(cmd, args, { timeout }, (err, stdout, stderr) =>
+      err && !stdout && !stderr
+        ? reject(Object.assign(new Error(stderr || err.message), { stdout, stderr }))
+        : resolve(stdout || stderr)
+    )
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Results database: small read-only queries. The DB lives page-cached, so
+// these are sub-millisecond; no pooling or caching layer is needed.
+// ---------------------------------------------------------------------------
+
+/** All rows for a SELECT (better-sqlite3 returns plain objects). */
+const q = (sql) => db().prepare(sql).all();
+
+/** Test series matching the optional kind/host/edition filters, newest effort first. */
+function series(f) {
+  const w = [];
+  if (f.kind) w.push(`kind='${f.kind.replace(/'/g, "''")}'`);
+  if (f.host) w.push(`host='${f.host.replace(/'/g, "''")}'`);
+  if (f.edition) w.push(`edition='${f.edition.replace(/'/g, "''")}'`);
+  const where = w.length ? "WHERE " + w.join(" AND ") : "";
+  return q(`SELECT kind, test, host, edition, COUNT(*) AS n, SUM(result='pass') AS passes,
+    SUM(result!='pass') AS fails, MAX(time) AS last_time FROM results
+    ${where} GROUP BY kind, test, host, edition ORDER BY n DESC LIMIT 20`);
+}
+
+/** Latest build rows, newest first (the Builds tab). */
+function builds() {
+  return q(`SELECT host, edition, arch, result, made, seconds, time FROM builds ORDER BY time DESC LIMIT 20`);
+}
+
+/** Recent runs, newest first (the Status tab). */
+function runs() {
+  return q(`SELECT id, kind, started, command, dir FROM runs ORDER BY id DESC LIMIT 10`);
+}
+
+// ---------------------------------------------------------------------------
+// Run-tab form: turn ticked boxes into the exact command the shell would
+// take, plus a -dry-run preview. Anything off the allowlist — an unknown
+// command, a flag its command doesn't take — is refused with why, so the
+// page can never be used to run an arbitrary command on the Mac.
+// ---------------------------------------------------------------------------
+
+/**
+ * Build the child command for a Run-tab form: [wgh-lab-cmd, ...flags, -dry-run].
+ * Throws a human-readable refusal for anything off the allowlist.
+ */
+function previewArgs(f) {
+  const cmd = CMD_MAP[f.command];
+  if (!cmd) throw new Error(`unknown command ${JSON.stringify(f.command || "")}`);
+  const flags = [];
+  if (f.only) flags.push("-only", f.only);
+  if (f.command === "build") {
+    if (f.keep || f.reboot) throw new Error("build takes -force, -debug, -max, -timeout");
+    if (f.debug) flags.push("-debug");
+    if (f.max) flags.push("-max", String(f.max));
+    if (f.timeout) flags.push("-timeout", f.timeout);
+  } else {
+    if (f.debug || f.max || f.timeout) throw new Error(`${f.command} takes -keep, -reboot, -force`);
+    if (f.keep) flags.push("-keep");
+    if (f.reboot) flags.push("-reboot");
+  }
+  if (f.force) flags.push("-force");
+  return [cmd, ...flags, "-dry-run"];
+}
+
+// ---------------------------------------------------------------------------
+// Base inventory: a native reimplementation of `wgh-lab list` from the
+// files the lab writes, so the Inventory tab needs no lab process:
+//
+//   <base>/info ......... `key: value` lines (edition, arch, made, checked,
+//                         install minutes, size bytes for remote bases)
+//   <base>/base.qcow2 ... local disk image; its byte size is the Size column
+//   locks/<base> ....... a PID file while a build holds the base; a live
+//                         PID means state "building"
+//   results DB .......... last passing connect per base (the Tested column)
+//
+// State precedence mirrors the shell: building > ready ("checked: PASS …")
+// > failed ("checked: FAIL…") > unchecked (disk present) > missing.
+// ---------------------------------------------------------------------------
+
+/** Read one base's `info` file into {field: value}. Missing file -> {}. */
+function infoFields(dir) {
+  const fields = {};
+  let text;
+  try {
+    text = fs.readFileSync(path.join(dir, "info"), "utf8");
+  } catch {
+    return fields;
+  }
+  for (const line of text.split("\n")) {
+    const i = line.indexOf(": ");
+    if (i > 0) fields[line.slice(0, i)] = line.slice(i + 2);
+  }
+  return fields;
+}
+
+/** Bytes as list shows them ("6.1 GiB", "512 MiB", "5 KiB"). */
+function humanSize(n) {
+  if (n >= 1 << 30) return (n / (1 << 30)).toFixed(1) + " GiB";
+  if (n >= 1 << 20) return (n >> 20) + " MiB";
+  return (n >> 10) + " KiB";
+}
+
+/** True when pid names a live process (portable: `ps -p`). */
+function pidAlive(pid) {
+  try {
+    execFileSync("ps", ["-p", String(pid)], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Every base image on every lane, with the columns `wgh-lab list` shows. */
+function inventory() {
+  const root = vmRoot();
+  const tested = q(`SELECT host, edition, MAX(time) AS t FROM results WHERE suite='connect' AND result='pass' GROUP BY host, edition`);
+  const testedByBase = {};
+  for (const r of tested) testedByBase[r.host + "/" + r.edition] = r.t;
+
+  const rows = [];
+  for (const lane of ["mac", "hv1", "pc"]) {
+    const dir = lane === "mac" ? root : path.join(root, lane);
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue; // a lane with no folder here simply has no bases
+    }
+    for (const e of entries) {
+      if (!e.isDirectory()) continue;
+      const info = infoFields(path.join(dir, e.name));
+      if (!("edition" in info)) continue; // locks/, logs/, iso/ etc. are not bases
+      const key = lane === "mac" ? e.name : lane + "/" + e.name;
+
+      let size = "";
+      try {
+        size = humanSize(fs.statSync(path.join(dir, e.name, "base.qcow2")).size);
+      } catch {
+        const recorded = parseInt(info["size bytes"] || "", 10);
+        if (recorded > 0) size = humanSize(recorded); // remote base: size kept in its info
+      }
+
+      let buildPid = 0;
+      try {
+        const pid = parseInt(fs.readFileSync(path.join(root, "locks", key.replace(/\//g, "-")), "utf8").trim(), 10);
+        if (pid > 0 && pidAlive(pid)) buildPid = pid;
+      } catch {
+        /* no live lock: nothing building this base */
+      }
+
+      const checked = info.checked || "";
+      const state = buildPid > 0 ? "building" : checked.startsWith("PASS ") ? "ready" : checked.startsWith("FAIL") ? "failed" : size ? "unchecked" : "missing";
+      const madeAt = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(info.made || "");
+      rows.push({
+        edition: e.name,
+        lane,
+        os: LANES[lane].os,
+        arch: info.arch || LANES[lane].arch,
+        state,
+        made: madeAt ? `${madeAt[1]} ${madeAt[2]}` : "",
+        tested: ((testedByBase[lane === "mac" ? "mac/" + e.name : key] || "").slice(0, 16).replace("T", " ") || "-"),
+        install: info["install minutes"] ? info["install minutes"] + " min" : "-",
+        size: size || "-",
+        pid: buildPid,
+      });
+    }
+  }
+  rows.sort((a, b) => (a.lane + a.edition < b.lane + b.edition ? -1 : 1));
+  return rows;
+}
+
+/**
+ * The nav tree: real base lanes (mac/hv1/pc from the info files), never
+ * raw DB hosts. Result rows with empty host/edition (e.g. the lab's own
+ * Go tests) must not invent a phantom platform — that bug bit once.
+ */
+function treeLanes() {
+  const counts = {};
+  for (const r of q("SELECT edition, COUNT(*) AS n FROM results GROUP BY edition")) counts[r.edition] = r.n;
+  const seen = {};
+  const rows = [];
+  for (const b of inventory()) {
+    const key = b.lane + "/" + b.edition;
+    if (seen[key]) continue;
+    seen[key] = true;
+    rows.push({ host: b.lane, edition: b.edition, n: counts[b.edition] || 0 });
+  }
+  rows.sort((a, b) => (a.host + b.edition < b.host + b.edition ? -1 : 1));
+  return rows;
+}
+
+// ---------------------------------------------------------------------------
+// HTTP API: small JSON endpoints the Svelte frontend calls, plus the Svelte
+// bundle itself (frontend/dist, same origin) and the /events live tail.
+// ---------------------------------------------------------------------------
+
+const json = (o, code = 200) => ({ code, type: "application/json", body: JSON.stringify(o) });
+
+function createServer() {
+  return http.createServer(async (req, res) => {
+    const url = new URL(req.url, "http://x");
+    const params = Object.fromEntries(url.searchParams.entries());
+    try {
+      if (url.pathname === "/api/health") {
+        const r = json({ ok: true });
+        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+      } else if (url.pathname === "/api/series") {
+        const r = json({ series: series(params) });
+        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+      } else if (url.pathname === "/api/builds") {
+        const r = json({ builds: builds() });
+        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+      } else if (url.pathname === "/api/inventory") {
+        const r = json({ inventory: inventory() });
+        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+      } else if (url.pathname === "/api/tree") {
+        const r = json({ tree: treeLanes() });
+        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+      } else if (url.pathname === "/api/runs") {
+        const r = json({ runs: runs() });
+        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+      } else if (url.pathname === "/api/lab") {
+        const out = await run(labBin(), ["list"]);
+        const lines = out.split("\n");
+        const r = json({ output: lines.slice(0, 40).join("\n") + (lines.length > 40 ? `\n… (${lines.length - 40} more lines)` : "") });
+        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+      } else if (url.pathname === "/api/preview") {
+        try {
+          const args = previewArgs(params);
+          const out = await run(labBin(), args);
+          const r = json({ command: "wgh-lab " + args.slice(0, -1).join(" "), output: out.slice(0, 4000) });
+          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+        } catch (e) {
+          const r = json({ error: String((e && e.message) || e) }, 400);
+          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+        }
+      } else if (url.pathname === "/events") {
+        // Live tail: row count every 2s over server-sent events. The page
+        // diffs this against what it shows; it never re-fetches tables.
+        res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
+        const tick = () => {
+          try {
+            const row = q("SELECT COUNT(*) AS c, MAX(id) AS m FROM results")[0];
+            res.write(`data: ${JSON.stringify({ t: new Date().toISOString(), ...row })}\n\n`);
+          } catch {
+            /* next tick */
+          }
+        };
+        const iv = setInterval(tick, 2000);
+        tick();
+        req.on("close", () => clearInterval(iv));
+      } else {
+        serveFrontend(req, res, url.pathname);
+      }
+    } catch (e) {
+      if (!res.headersSent) res.writeHead(500, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: String((e && e.message) || e) }));
+    }
+  });
+}
+
+/**
+ * Serve the built Svelte app (frontend/dist) same-origin as the API, so
+ * the page needs no CORS. Before `npm run build-frontend` has run, show
+ * a pointer instead of a blank page.
+ */
+function serveFrontend(req, res, pathname) {
+  const dist = path.join(__dirname, "..", "frontend", "dist");
+  let file = path.join(dist, pathname === "/" ? "index.html" : pathname.slice(1));
+  if (!path.resolve(file).startsWith(dist)) {
+    res.writeHead(403).end("no"); // no path escapes the bundle
+    return;
+  }
+  fs.readFile(file, (err, data) => {
+    if (err) {
+      if (pathname.startsWith("/api/")) {
+        res.writeHead(404, { "Content-Type": "application/json" }).end('{"error":"not found"}');
+      } else {
+        res.writeHead(200, { "Content-Type": "text/html" }).end("<h1>wgh-admin</h1><p>Build the frontend: <code>npm run build-frontend</code></p>");
+      }
+      return;
+    }
+    const type = file.endsWith(".html")
+      ? "text/html"
+      : file.endsWith(".js")
+        ? "text/javascript"
+        : file.endsWith(".css")
+          ? "text/css"
+          : file.endsWith(".jpg")
+            ? "image/jpeg"
+            : "application/octet-stream";
+    const headers = { "Content-Type": type };
+    if (/\.(js|css|jpg|png|svg|woff2?)$/.test(file)) headers["Cache-Control"] = "public, max-age=86400";
+    res.writeHead(200, headers).end(data);
+  });
+}
+
+if (require.main === module) {
+  const port = Number(process.env.PORT || 8470);
+  createServer().listen(port, "127.0.0.1", () => console.log(`wgh-admin on http://127.0.0.1:${port}/`));
+}
+
+module.exports = { createServer, closeDbs, humanSize, previewArgs, inventory, treeLanes, series, builds, runs, CMD_MAP };

@@ -1,0 +1,44 @@
+# The documentation site, built from docs/ (tools/docs.sh build|serve).
+site_name: wgh-admin
+site_description: Admin web interface for the wgh-lab test lab
+docs_dir: docs
+site_dir: site
+strict: true
+nav:
+  - Overview: index.md
+  - Architecture: architecture.md
+  - API: api.md
+  - Code: code.md
+  - Spec:
+    - Admin page: specs/admin-web-page.md
+    - Results database: specs/results-database.md
+    - Host lock: specs/host-lock.md
+    - Skip what has passed: specs/skip-passed.md
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - toc.follow
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle: { icon: material/brightness-4, name: Dark mode }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle: { icon: material/brightness-7, name: Light mode }
+markdown_extensions:
+  - toc:
+      permalink: true
+  - tables
+  - admonition
+  - attr_list
+  - pymdownx.superfences
+validation:
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: warn
+    unrecognized_links: warn

@@ -1,0 +1,4 @@
+# MkDocs for the documentation site (tools/docs.sh installs these into
+# .venv-docs; versions pinned, same as wgh-lab).
+mkdocs==1.6.1
+mkdocs-material==9.5.49

@@ -1,0 +1,15 @@
+{
+  "name": "wgh-admin",
+  "version": "0.1.0",
+  "description": "Admin web interface for the wgh-lab test lab",
+  "type": "commonjs",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test server/server.test.js",
+    "build-frontend": "npm --prefix frontend run build"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.2.0"
+  }
+}
