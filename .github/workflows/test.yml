@@ -1,0 +1,22 @@
+# wgh-admin's tests, for each commit: the single command is
+# npm test, here as everywhere. Offline fixtures only — the tests
+# build their own database and base folders in a temp dir and never
+# touch the real lab.
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build-frontend
