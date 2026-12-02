@@ -4,7 +4,7 @@
   // Same origin: the server hosts this bundle next to /api, so no
   // absolute URL and no CORS workaround (unlike the spike).
   const API = "";
-  const TABS = ["library", "results", "builds", "inventory", "run", "status"];
+  const TABS = ["results", "builds", "inventory", "run", "status"];
 
   let tab = "results";
   let kind = "", host = "", edition = "";
@@ -103,7 +103,7 @@
 </script>
 
 <header class="top"><span class="logo">wgh-admin</span><span class="sp"></span><span class:pill={true} class:live={pill !== "idle"}>{pill}</span></header>
-<div class="tabbar">{#each TABS as t (t)}{#if t === "library"}<span class="tablabel" title="The lane tree on the left">Library</span>{:else}<button class:on={tab === t} on:click={() => { tab = t; loadTab(); }}>{t[0].toUpperCase() + t.slice(1)}</button>{/if}{/each}</div>
+<div class="tabbar"><span class="tablabel" title="The lane tree on the left">Library</span><div class="tabbuttons">{#each TABS as t (t)}<button class:on={tab === t} on:click={() => { tab = t; loadTab(); }}>{t[0].toUpperCase() + t.slice(1)}</button>{/each}</div></div>
 <div class="main">
   <aside class="tree">
     {#each byHost as [h, rows] (h)}
