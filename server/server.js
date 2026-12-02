@@ -272,14 +272,17 @@ function pidAlive(pid) {
 
 /**
  * Shell-style -only matching for the inventory: comma-separated globs
- * (`*` wildcards), each tested against the edition and the lane/edition
- * key — so `debian-13-*` and `hv1/*-cloud` both do what you'd expect.
- * The lab's own `list` has no -only flag; this filter lives here.
+ * (`*` wildcards, `?` for one char), each tested against the edition
+ * and the lane/edition key — so `debian-13-*` and `hv1/*-cloud` both do
+ * what you'd expect. A bare word with no wildcards matches anywhere
+ * inside (typing `debian` finds every debian base); the lab's own
+ * `list` has no -only flag, so this filter lives here.
  */
 function matchOnly(edition, key, only) {
   if (!only) return true;
   return only.split(",").map((g) => g.trim()).filter(Boolean).some((glob) => {
-    const re = new RegExp("^" + glob.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$");
+    if (!/[*?]/.test(glob)) glob = `*${glob}*`;
+    const re = new RegExp("^" + glob.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*").split("?").join(".") + "$", "i");
     return re.test(edition) || re.test(key);
   });
 }

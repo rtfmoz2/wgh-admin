@@ -60,11 +60,14 @@ test("series/builds/runs read the fixture DB", { skip: false }, () => {
   S.closeDbs();
 });
 
-test("matchOnly follows shell glob rules", () => {
+test("matchOnly follows shell glob rules, bare words match inside", () => {
   assert.ok(S.matchOnly("ed-a", "ed-a", ""));
   assert.ok(S.matchOnly("ed-a", "ed-a", "ed-*"));
   assert.ok(S.matchOnly("ed-a", "hv1/ed-a", "hv1/*"));
   assert.ok(S.matchOnly("ed-a", "hv1/ed-a", "ed-b,hv1/ed-a"));
+  assert.ok(S.matchOnly("debian-13-server", "mac/debian-13-server", "debian"));
+  assert.ok(S.matchOnly("alma-9-cloud", "hv1/alma-9-cloud", "CLOUD"));
+  assert.ok(S.matchOnly("ed-a", "ed-a", "ed-?"));
   assert.ok(!S.matchOnly("ed-a", "ed-a", "ed-b"));
   assert.ok(!S.matchOnly("ed-a", "hv1/ed-a", "mac/*"));
 });
