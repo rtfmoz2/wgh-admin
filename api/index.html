@@ -536,6 +536,22 @@
 <td>Full <code>wgh-lab list</code> output (truncated at 40 lines)</td>
 </tr>
 <tr>
+<td><code>GET /api/token</code></td>
+<td>Startup CSRF token; the page fetches it once and posts it back with every action</td>
+</tr>
+<tr>
+<td><code>GET /api/state</code></td>
+<td>The running command, if any: <code>{display, started}</code> or <code>{running: null}</code></td>
+</tr>
+<tr>
+<td><code>POST /api/start</code></td>
+<td>Start a command (token + allowlisted form). 409 names the run already under way</td>
+</tr>
+<tr>
+<td><code>POST /api/stop</code></td>
+<td>Ask the run to finish; <code>{"force": true}</code> interrupts it instead</td>
+</tr>
+<tr>
 <td><code>/api/preview?command=&amp;only=&amp;…</code></td>
 <td>Allowlisted <code>-dry-run</code> preview, or a 400 refusal with why</td>
 </tr>
