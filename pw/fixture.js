@@ -34,7 +34,7 @@ function fixture({ extraLanes = 0 } = {}) {
   res.run(r1, "2026-12-01T09:00:00+11:00", "lab", "3.2.4", "connect", "hv1", "ed-b", "pass");
   db.close();
   const bin = path.join(root, "wgh-lab");
-  fs.writeFileSync(bin, "#!/bin/sh\nlog=\"$WGH_ADMIN_STUB_LOG\"\necho \"stub got: $*\" >>\"$log\"\ncase \" $* \" in\n*\" stop \"*) echo \"stub stopped$1\" >>\"$log\"; exit 0;;\n*\" -dry-run \"*) echo \"stub preview: $*\"; exit 0;;\n*) echo \"stub run: $*\" >>\"$log\"; exec sleep 60;;\nesac\n");
+  fs.writeFileSync(bin, "#!/bin/sh\nlog=\"$WGH_ADMIN_STUB_LOG\"\necho \"stub got: $*\" >>\"$log\"\ncase \" $* \" in\n*\" stop \"*) echo \"stub stop: $*\" >>\"$log\"; exit 0;;\n*\" -dry-run \"*) echo \"stub preview: $*\"; exit 0;;\n*) echo \"stub run: $*\" >>\"$log\"; exec sleep 60;;\nesac\n");
   fs.chmodSync(bin, 0o755);
   return { root, vms, dbFile, bin, log: path.join(root, "stub.log") };
 }
