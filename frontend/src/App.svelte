@@ -68,7 +68,7 @@
   function refilter() { loadTab(); }
 </script>
 
-<header class="top"><span class="logo">wgh-admin <span>svelte spike</span></span><span class="sp"></span><span class:pill={true} class:live={pill !== "idle"}>{pill}</span></header>
+<header class="top"><span class="logo">wgh-admin</span><span class="sp"></span><span class:pill={true} class:live={pill !== "idle"}>{pill}</span></header>
 <div class="tabbar">{#each TABS as t (t)}<button class:on={tab === t} on:click={() => { tab = t; loadTab(); }}>{t[0].toUpperCase() + t.slice(1)}</button>{/each}</div>
 <div class="main">
   <aside class="tree">
