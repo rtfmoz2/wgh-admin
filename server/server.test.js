@@ -39,6 +39,20 @@ test("humanSize formats like wgh-lab list", () => {
   assert.equal(S.humanSize(5 * 1024), "5 KiB");
 });
 
+test("parseLabList parses wgh-lab list rows, keeps every row", () => {
+  const text = [
+    "EDITION                 OS       ARCH    STATE  MADE              TESTED            INSTALL  SIZE     PID",
+    "alma-9-server           Mac      arm64   ready  2026-11-25 07:53  2026-12-01 09:35  6 min    3.1 GiB  -",
+    "debian-13-cloud         Proxmox  x86_64  ready  2026-12-01 20:23  -                 -        3.0 GiB  1234",
+    "",
+  ].join("\n");
+  const rows = S.parseLabList(text);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0], { edition: "alma-9-server", os: "Mac", arch: "arm64", state: "ready", made: "2026-11-25 07:53", tested: "2026-12-01 09:35", install: "6 min", size: "3.1 GiB", pid: "-" });
+  assert.equal(rows[1].pid, "1234");
+  assert.deepEqual(S.parseLabList(""), []);
+});
+
 test("previewArgs builds the allowlisted command and refuses the rest", () => {
   assert.deepEqual(S.previewArgs({ command: "run", only: "ed-a", keep: true }), ["run", "-only", "ed-a", "-keep", "-dry-run"]);
   assert.deepEqual(S.previewArgs({ command: "build", debug: true, max: "2", timeout: "3h" }), ["bases", "-debug", "-max", "2", "-timeout", "3h", "-dry-run"]);
@@ -64,7 +78,12 @@ test("matchOnly follows shell glob rules, bare words match inside", () => {
   assert.ok(S.matchOnly("ed-a", "ed-a", ""));
   assert.ok(S.matchOnly("ed-a", "ed-a", "ed-*"));
   assert.ok(S.matchOnly("ed-a", "hv1/ed-a", "hv1/*"));
+  assert.ok(S.matchOnly("debian-13-server", "mac/debian-13-server", "debian server"));
+  assert.ok(S.matchOnly("ed-a", "hv1/ed-a", "ed-a hv1/ed-a"));
+  assert.ok(!S.matchOnly("debian-13-server", "mac/debian-13-server", "debian cloud"));
   assert.ok(S.matchOnly("ed-a", "hv1/ed-a", "ed-b,hv1/ed-a"));
+  assert.ok(S.matchOnly("debian-13-server", "mac/debian-13-server", "debian cloud,mac server"));
+  assert.ok(!S.matchOnly("debian-13-server", "mac/debian-13-server", "debian cloud,mac workstation"));
   assert.ok(S.matchOnly("debian-13-server", "mac/debian-13-server", "debian"));
   assert.ok(S.matchOnly("alma-9-cloud", "hv1/alma-9-cloud", "CLOUD"));
   assert.ok(S.matchOnly("ed-a", "ed-a", "ed-?"));

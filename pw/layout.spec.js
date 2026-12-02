@@ -41,6 +41,18 @@ function note(ok, name, detail) {
     const after = await page.evaluate(() => location.href);
     note(before === after, "library label is not clickable", "no navigation, no content change");
 
+    // Refresh stays on its tab (hash-persisted), not Results.
+    await page.click(".tabbar button:nth-child(3)");
+    await page.waitForSelector(".content table tbody tr", { timeout: 15000 });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector("aside.tree li a", { timeout: 15000 });
+    await page.waitForSelector(".content table tbody tr", { timeout: 15000 });
+    const kept = await page.evaluate(() => ({
+      h2: document.querySelector(".content h2").textContent.trim(),
+      hash: location.hash,
+    }));
+    note(kept.h2 === "Inventory" && /inventory/.test(kept.hash), "refresh stays on its tab", `${kept.h2} ${kept.hash}`);
+
     // Panes scroll independently: a real wheel gesture over the
     // sidebar must move the sidebar, never the page or the content.
     // (Programmatic scrollTop can't catch scroll-chaining; the wheel can.)

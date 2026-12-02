@@ -117,6 +117,25 @@ const LANES = { mac: { os: "Mac", arch: "arm64" }, hv1: { os: "Proxmox", arch: "
 // `wgh-lab -h` prints usage there with exit code 0.
 // ---------------------------------------------------------------------------
 
+/**
+ * Parse `wgh-lab list` fixed-width output into rows for the page, so the
+ * Run tab shows a table like every other tab instead of a raw terminal
+ * dump. Columns are separated by two or more spaces; Made/Tested keep
+ * their single internal space ("2026-11-25 07:53"). The header row and
+ * blank lines are dropped; every data row is kept (no truncation).
+ */
+function parseLabList(text) {
+  const rows = [];
+  for (const line of String(text || "").split("\n")) {
+    const t = line.trim();
+    if (!t || t.startsWith("EDITION")) continue;
+    const f = t.split(/\s{2,}/);
+    if (f.length < 9) continue;
+    rows.push({ edition: f[0], os: f[1], arch: f[2], state: f[3], made: f[4], tested: f[5], install: f[6], size: f[7], pid: f[8] });
+  }
+  return rows;
+}
+
 /** Run the lab binary (or any command) and return combined output. */
 function run(cmd, args, timeout = 60000) {
   return new Promise((resolve, reject) =>
@@ -289,20 +308,25 @@ function globToRegExp(glob) {
 }
 
 /**
- * -only matching for the inventory: comma-separated globs, each tested
- * against the edition and the lane/edition key — so `debian-13-*` and
- * `hv1/*-cloud` both do what you'd expect. A bare word with no wildcards
- * matches anywhere inside (typing `debian` finds every debian base);
- * matching is case-insensitive, like a human typing. The lab's own
- * `list` has no -only flag, so this filter lives here.
+ * -only matching for the inventory: comma-separated groups (OR), each
+ * group whitespace-separated keywords that must ALL match (AND) — so
+ * `alma server` narrows `alma` down to the server builds, while
+ * `debian-*,hv1/*-cloud` takes either side. Each keyword is a glob
+ * tested against the edition and the lane/edition key; a bare word
+ * with no wildcards matches anywhere inside (typing `debian` finds
+ * every debian base); matching is case-insensitive, like a human
+ * typing. The lab's own `list` has no -only flag, so this filter
+ * lives here.
  */
 function matchOnly(edition, key, only) {
   if (!only) return true;
-  return only.split(",").map((g) => g.trim()).filter(Boolean).some((glob) => {
-    if (!/[*?]/.test(glob)) glob = `*${glob}*`;
-    const re = globToRegExp(glob);
-    return re.test(edition) || re.test(key);
-  });
+  return only.split(",").map((g) => g.trim()).filter(Boolean).some((group) =>
+    group.split(/\s+/).map((g) => g.trim()).filter(Boolean).every((glob) => {
+      if (!/[*?]/.test(glob)) glob = `*${glob}*`;
+      const re = globToRegExp(glob);
+      return re.test(edition) || re.test(key);
+    })
+  );
 }
 
 /** Every base image on every lane, with the columns `wgh-lab list` shows. */
@@ -417,8 +441,7 @@ function createServer() {
         res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
       } else if (url.pathname === "/api/lab") {
         const out = await run(labBin(), ["list"]);
-        const lines = out.split("\n");
-        const r = json({ output: lines.slice(0, 40).join("\n") + (lines.length > 40 ? `\n… (${lines.length - 40} more lines)` : "") });
+        const r = json({ rows: parseLabList(out) });
         res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
       } else if (url.pathname === "/api/preview") {
         try {
@@ -591,7 +614,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  createServer, closeDbs, humanSize, buildArgs, previewArgs, inventory, treeLanes,
+  createServer, closeDbs, humanSize, buildArgs, previewArgs, parseLabList, inventory, treeLanes,
   series, builds, runs, CMD_MAP, stopRun, startRun, runningState, matchOnly,
   getToken: () => token,
   setSpawnChild: (fn) => { spawnChild = fn; },
