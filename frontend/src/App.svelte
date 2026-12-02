@@ -103,7 +103,7 @@
 </script>
 
 <header class="top"><span class="logo">wgh-admin</span><span class="sp"></span><span class:pill={true} class:live={pill !== "idle"}>{pill}</span></header>
-<div class="tabbar">{#each TABS as t (t)}<button class:on={tab === t} on:click={() => { tab = t; loadTab(); }}>{t[0].toUpperCase() + t.slice(1)}</button>{/each}</div>
+<div class="tabbar">{#each TABS as t (t)}{#if t === "library"}<span class="tablabel" title="The lane tree on the left">Library</span>{:else}<button class:on={tab === t} on:click={() => { tab = t; loadTab(); }}>{t[0].toUpperCase() + t.slice(1)}</button>{/if}{/each}</div>
 <div class="main">
   <aside class="tree">
     {#each byHost as [h, rows] (h)}
@@ -112,14 +112,7 @@
     {/each}
   </aside>
   <div class="content">
-    {#if tab === "library"}
-      <h2>Library</h2>
-      <p>Pick a lane or an edition to filter Results.</p>
-      {#each byHost as [h, rows] (h)}
-        <div class="host">{h}</div>
-        <ul class="library">{#each rows as r (r.host + "/" + r.edition)}<li><a on:click={() => pick(r.host, r.edition)}>{r.edition} ({r.n})</a></li>{/each}</ul>
-      {/each}
-    {:else if tab === "results"}
+    {#if tab === "results"}
       <h2>Results</h2>
       {#if seriesErr}<div class="refused">{seriesErr}</div>{/if}
       <form class="filters" on:submit|preventDefault={refilter}>
