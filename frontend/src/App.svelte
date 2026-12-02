@@ -135,7 +135,7 @@
     {:else if tab === "inventory"}
       <h2>Inventory</h2>
       <form class="filters" on:submit|preventDefault={loadTab}>
-        <label>Filter: <input size="24" bind:value={invOnly} on:input={loadTab} placeholder="debian-13-*,hv1/*-cloud" /></label>
+        <label>Filter: <input size="24" bind:value={invOnly} on:input={loadTab} placeholder="alma server" /></label>
       </form>
       <p>{readyCount} of {inv.length} base images are ready.</p>
       <table><thead><tr><th>Edition</th><th>Lane</th><th>OS</th><th>Arch</th><th>State</th><th>Made</th><th>Tested</th><th>Install</th><th>Size</th><th>PID</th></tr></thead>
@@ -153,8 +153,13 @@
       {#if running}<p>Running: <strong>{running.display}</strong> — <button type="button" on:click={() => doStop(false)}>Stop</button> <button type="button" on:click={() => doStop(true)}>Stop now</button></p>{/if}
       {#if runMsg}<p>{runMsg}</p>{/if}
       {#if preview}{#if preview.error}<h3>Refused</h3><pre>{preview.error}</pre>{:else}<h3>{preview.command}</h3><pre>{preview.output}</pre>{/if}{/if}
-      <h2>Command output: wgh-lab list</h2>
-      <pre>{lab?.output || lab?.error}</pre>
+      <h2>Lab list</h2>
+      {#if lab?.error}<p>{lab.error}</p>
+      {:else if lab?.rows}
+        <p>{lab.rows.filter((r) => r.state === "ready").length} of {lab.rows.length} base images are ready.</p>
+        <table><thead><tr><th>Edition</th><th>OS</th><th>Arch</th><th>State</th><th>Made</th><th>Tested</th><th>Install</th><th>Size</th><th>PID</th></tr></thead>
+        <tbody>{#each lab.rows as r (r.os + "/" + r.edition)}<tr><td>{r.edition}</td><td>{r.os}</td><td>{r.arch}</td><td>{r.state}</td><td>{r.made}</td><td>{r.tested}</td><td>{r.install}</td><td class="num">{r.size}</td><td class="num">{r.pid}</td></tr>{/each}</tbody></table>
+      {:else}<p>Loading…</p>{/if}
     {:else if tab === "status"}
       <h2>Status: recent runs</h2>
       <table><thead><tr><th>ID</th><th>Kind</th><th>Started</th><th>Command</th><th>Dir</th></tr></thead>
