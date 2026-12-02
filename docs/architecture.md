@@ -8,7 +8,7 @@ browser ── same origin ─▶ wgh-admin (Node)
 ```
 
 **One process, no framework.** The backend is plain `node:http`
-(~450 commented lines in `server/server.js`): routing is a chain of
+(~450 commented lines in [`server/server.js`](https://github.com/rtfmoz2/wgh-admin/blob/main/server/server.js)): routing is a chain of
 `if` statements, one per endpoint. There is deliberately no Express,
 no ORM, no build step — the whole server reads top to bottom.
 

@@ -12,13 +12,13 @@ files it writes.
 
 ## Layout
 
-- `server/server.js` — the whole backend: JSON API, static frontend,
+- [`server/server.js`](https://github.com/rtfmoz2/wgh-admin/blob/main/server/server.js) — the whole backend: JSON API, static frontend,
   live tail. Commented section by section; start there.
-- `server/server.test.js` — `node:test` suite, offline fixtures built
+- [`server/server.test.js`](https://github.com/rtfmoz2/wgh-admin/blob/main/server/server.test.js) — `node:test` suite, offline fixtures built
   from scratch (never the real lab). Green is required.
 - `frontend/` — Svelte + Vite app. Talks only to same-origin `/api/*`.
-- `docs/` — this site (`sh tools/docs.sh build|serve`).
-- `docs/specs/admin-web-page.md` — the product spec (inherited).
+- `docs/` — this site ([`tools/docs.sh`](https://github.com/rtfmoz2/wgh-admin/blob/main/tools/docs.sh) `build|serve`).
+- [docs/specs/admin-web-page.md](specs/admin-web-page.md) — the product spec (inherited).
 
 ## Commands
 

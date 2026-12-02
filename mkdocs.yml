@@ -9,6 +9,7 @@ nav:
   - Architecture: architecture.md
   - API: api.md
   - Code: code.md
+  - Repository: repo.md
   - Spec:
     - Admin page: specs/admin-web-page.md
     - Results database: specs/results-database.md

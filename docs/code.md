@@ -2,14 +2,14 @@
 
 Read in this order:
 
-1. `server/server.js` — the backend, written to read top to bottom:
+1. [`server/server.js`](https://github.com/rtfmoz2/wgh-admin/blob/main/server/server.js) — the backend, written to read top to bottom:
    config, subprocess runner, DB queries, run-form allowlist, info
    files, inventory, nav tree, HTTP API, static frontend, `main`.
    Every function has a comment saying what it answers and why.
-2. `frontend/src/App.svelte` — the whole UI in one component: tabs,
+2. [`frontend/src/App.svelte`](https://github.com/rtfmoz2/wgh-admin/blob/main/frontend/src/App.svelte) — the whole UI in one component: tabs,
    tree, tables, run form, live pill. Plain Svelte, no store, no
    router; the only contract with the server is this page's API table.
-3. `server/server.test.js` — what "correct" means here: fixture DB
+3. [`server/server.test.js`](https://github.com/rtfmoz2/wgh-admin/blob/main/server/server.test.js) — what "correct" means here: fixture DB
    and fixture base folders built from scratch, then the same
    assertions the page depends on (inventory states and sizes, the
    no-phantom-host tree rule, the command allowlist, an HTTP
