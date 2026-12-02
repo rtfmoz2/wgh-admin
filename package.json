@@ -10,7 +10,7 @@
     "start": "node server/server.js",
     "test": "node --test server/server.test.js",
     "build-frontend": "npm --prefix frontend run build",
-    "test:ui": "node pw/runner.spec.js"
+    "test:ui": "node pw/runner.spec.js && node pw/layout.spec.js"
   },
   "dependencies": {
     "better-sqlite3": "^12.2.0"

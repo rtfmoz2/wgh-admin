@@ -96,14 +96,20 @@
     const r = await postAction("/api/stop", force ? { force: true } : {});
     runMsg = r.msg || r.error;
   }
+  // After a tree pick or tab switch the content may be scrolled
+  // anywhere; bring it back to the top (each pane keeps its own scroll).
+  function snapContentTop() {
+    document.querySelector(".content")?.scrollTo({ top: 0 });
+  }
   function pick(h, ed) {
     kind = ""; host = h; edition = ed; tab = "results"; loadTab();
+    snapContentTop();
   }
   function refilter() { loadTab(); }
 </script>
 
 <header class="top"><span class="logo">wgh-admin</span><span class="sp"></span><span class:pill={true} class:live={pill !== "idle"}>{pill}</span></header>
-<div class="tabbar"><span class="tablabel" title="The lane tree on the left">Library</span><div class="tabbuttons">{#each TABS as t (t)}<button class:on={tab === t} on:click={() => { tab = t; loadTab(); }}>{t[0].toUpperCase() + t.slice(1)}</button>{/each}</div></div>
+<div class="tabbar"><span class="tablabel" title="The lane tree on the left">Library</span><div class="tabbuttons">{#each TABS as t (t)}<button class:on={tab === t} on:click={() => { tab = t; loadTab(); snapContentTop(); }}>{t[0].toUpperCase() + t.slice(1)}</button>{/each}</div></div>
 <div class="main">
   <aside class="tree">
     {#each byHost as [h, rows] (h)}
