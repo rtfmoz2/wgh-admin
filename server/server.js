@@ -11,7 +11,7 @@
 // It never imports lab code and never writes lab state. Run with:
 //   node server/server.js            (PORT env, default 8470)
 // Test with:
-//   npm test                         (node:test, offline fixtures)
+//   npm test.                        (node:test, offline fixtures)
 //
 // Requires Node 22+ (uses node:http, node:child_process, node:test)
 // and one dependency: better-sqlite3 (prebuilt binaries, no compiler).
