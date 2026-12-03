@@ -373,3 +373,144 @@ test("plan endpoints: read, preview, and guarded start", async (t) => {
   r = await post(base, "/api/stop", { token, force: true });
   assert.equal(r.status, 200);
 });
+
+function writeSources(root, text) {
+  fs.writeFileSync(path.join(root, "sources.yaml"), text);
+}
+
+const SOURCES = [
+  "cloud:",
+  "  ed-cloud:",
+  "    arm64:",
+  "      image: 'https://example.com/ed-cloud-arm64.qcow2'",
+  "      sums: 'https://example.com/CHECKSUM'",
+  "    x86_64:",
+  "      image: 'https://example.com/ed-cloud-x86_64.qcow2'",
+  "      sums: 'sha256:UNUSED'",
+  "  ed-hand:",
+  "    arm64:",
+  "      image: '~/Downloads/ed-hand-dvd.iso'",
+  "      sums: 'none'",
+  "",
+].join("\n");
+
+test("sourcesPins parses the cloud section leniently", () => {
+  const fx = fixtureLab();
+  writeSources(fx.root + "/../..", "nonsense"); // wrong place: must not be read
+  fs.mkdirSync(path.join(fx.root, "config"), { recursive: true });
+  process.env.WGH_LAB_CONFIG = path.join(fx.root, "config");
+  writeSources(path.join(fx.root, "config"), SOURCES);
+  process.env.RESULTS_DB = fx.dbFile;
+  process.env.WGH_VMS = fx.vms;
+  S.closeDbs();
+  const pins = S.sourcesPins();
+  assert.equal(pins.length, 3);
+  assert.deepEqual(pins[0], { edition: "ed-cloud", arch: "arm64", image: "https://example.com/ed-cloud-arm64.qcow2", sums: "https://example.com/CHECKSUM" });
+  assert.equal(S.sourcesPins === null, false);
+  process.env.WGH_LAB_CONFIG = path.join(fx.root, "absent");
+  assert.equal(S.sourcesPins(), null);
+  S.closeDbs();
+});
+
+test("imagesFull joins pins with cache, hand files, and plan use", () => {
+  const fx = fixtureLab();
+  fs.mkdirSync(path.join(fx.root, "config"), { recursive: true });
+  process.env.WGH_LAB_CONFIG = path.join(fx.root, "config");
+  writeSources(path.join(fx.root, "config"), SOURCES);
+  fs.writeFileSync(path.join(fx.root, "config", "plan.yaml"), ["hosts:", "  hv1:", "    arch: x86_64", "    driver: proxmox", "    bases:", "      - ed-cloud", "bases:", "  - ed-hand", ""].join("\n"));
+  const iso = path.join(fx.vms, "iso", "cloud");
+  fs.mkdirSync(iso, { recursive: true });
+  fs.writeFileSync(path.join(iso, "ed-cloud-arm64.qcow2"), "fake-image-bytes");
+  process.env.RESULTS_DB = fx.dbFile;
+  process.env.WGH_VMS = fx.vms;
+  S.closeDbs();
+  const images = S.imagesFull();
+  const byKey = Object.fromEntries(images.map((i) => [i.edition + "/" + i.arch, i]));
+  assert.equal(byKey["ed-cloud/arm64"].cached, true);
+  assert.equal(byKey["ed-cloud/arm64"].size, 16);
+  assert.deepEqual(byKey["ed-cloud/arm64"].usedBy, ["hv1"]);
+  assert.equal(byKey["ed-cloud/x86_64"].cached, false);
+  assert.equal(byKey["ed-cloud/x86_64"].size, -1);
+  assert.equal(byKey["ed-hand/arm64"].inCache, false);
+  assert.ok(byKey["ed-hand/arm64"].file.endsWith("Downloads/ed-hand-dvd.iso"));
+  assert.deepEqual(byKey["ed-hand/arm64"].usedBy, ["mac"]);
+  S.closeDbs();
+});
+
+test("verifyImage decides sha256 pins and reports the rest", async () => {
+  const fx = fixtureLab();
+  fs.mkdirSync(path.join(fx.root, "config"), { recursive: true });
+  process.env.WGH_LAB_CONFIG = path.join(fx.root, "config");
+  const crypto = require("node:crypto");
+  const digest = crypto.createHash("sha256").update("fake-image-bytes").digest("hex");
+  writeSources(path.join(fx.root, "config"), [
+    "cloud:",
+    "  ed-cloud:",
+    "    arm64:",
+    "      image: 'https://example.com/ed-cloud-arm64.qcow2'",
+    "      sums: 'sha256:" + digest + "'",
+    "",
+  ].join("\n"));
+  const iso = path.join(fx.vms, "iso", "cloud");
+  fs.mkdirSync(iso, { recursive: true });
+  fs.writeFileSync(path.join(iso, "ed-cloud-arm64.qcow2"), "fake-image-bytes");
+  process.env.RESULTS_DB = fx.dbFile;
+  process.env.WGH_VMS = fx.vms;
+  S.closeDbs();
+  let r = await S.verifyImage({ edition: "ed-cloud", arch: "arm64" });
+  assert.equal(r.code, 200);
+  assert.equal(JSON.parse(r.body).match, true);
+  r = await S.verifyImage({ edition: "nope", arch: "arm64" });
+  assert.equal(r.code, 404);
+  writeSources(path.join(fx.root, "config"), SOURCES);
+  r = await S.verifyImage({ edition: "ed-cloud", arch: "arm64" });
+  assert.equal(r.code, 200);
+  const body = JSON.parse(r.body);
+  assert.equal(body.match, null);
+  assert.match(body.note, /reported, not decided/);
+  S.closeDbs();
+});
+
+test("purgeImage removes cache files and refuses hand files", () => {
+  const fx = fixtureLab();
+  fs.mkdirSync(path.join(fx.root, "config"), { recursive: true });
+  process.env.WGH_LAB_CONFIG = path.join(fx.root, "config");
+  writeSources(path.join(fx.root, "config"), SOURCES);
+  const iso = path.join(fx.vms, "iso", "cloud");
+  fs.mkdirSync(iso, { recursive: true });
+  const cached = path.join(iso, "ed-cloud-arm64.qcow2");
+  fs.writeFileSync(cached, "fake-image-bytes");
+  process.env.RESULTS_DB = fx.dbFile;
+  process.env.WGH_VMS = fx.vms;
+  S.closeDbs();
+  let r = S.purgeImage({ edition: "ed-cloud", arch: "arm64" });
+  assert.equal(r.code, 200);
+  assert.equal(JSON.parse(r.body).bytes, 16);
+  assert.equal(fs.existsSync(cached), false);
+  r = S.purgeImage({ edition: "ed-cloud", arch: "arm64" });
+  assert.equal(r.code, 400);
+  r = S.purgeImage({ edition: "ed-hand", arch: "arm64" });
+  assert.equal(r.code, 400);
+  assert.match(JSON.parse(r.body).error, /iso cache/);
+  r = S.purgeImage({ edition: "nope", arch: "arm64" });
+  assert.equal(r.code, 404);
+  S.closeDbs();
+});
+
+test("images endpoints: list, fetch preview/start guards", async (t) => {
+  const { base, token } = await runnerServer(t);
+  fs.mkdirSync(process.env.WGH_LAB_CONFIG, { recursive: true });
+  fs.writeFileSync(path.join(process.env.WGH_LAB_CONFIG, "sources.yaml"), SOURCES);
+  let r = await fetch(base + "/api/images");
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).images.length, 3);
+  r = await post(base, "/api/images/fetch-preview", { action: "fetch", host: "hv1", token });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).command, "wgh-lab media -from hv1");
+  r = await post(base, "/api/images/fetch-preview", { action: "fetch", host: "nope", token });
+  assert.equal(r.status, 400);
+  r = await post(base, "/api/images/fetch-start", { action: "fetch", host: "hv1" });
+  assert.equal(r.status, 403);
+  r = await post(base, "/api/images/verify", { edition: "ed-cloud", arch: "arm64" });
+  assert.equal(r.status, 403);
+});

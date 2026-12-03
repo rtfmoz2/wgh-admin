@@ -50,6 +50,9 @@ async function startServer(port, envExtra = {}, fixtureOpts = {}) {
     // WGH_LAB_CONFIG is the config dir itself: the plan sits at its top.
     fs.writeFileSync(path.join(fx.root, "plan.yaml"), fixtureOpts.planYaml);
   }
+  if (fixtureOpts.sourcesYaml) {
+    fs.writeFileSync(path.join(fx.root, "sources.yaml"), fixtureOpts.sourcesYaml);
+  }
   const env = {
     ...process.env,
     RESULTS_DB: fx.dbFile,

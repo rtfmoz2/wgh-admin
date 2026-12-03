@@ -6,7 +6,18 @@ export const STAGES = ["plan", "images", "bases", "templates", "clones"];
 // (the shell renders whatever the active stage declares).
 export const TABS = {
   plan: ["members", "settings", "change"],
+  images: ["pins", "fetch"],
 };
+
+export function fmtSize(bytes) {
+  if (bytes == null || bytes < 0) return "—";
+  if (bytes < 1024) return bytes + " B";
+  const units = ["KiB", "MiB", "GiB", "TiB"];
+  let n = bytes / 1024;
+  let u = 0;
+  while (n >= 1024 && u < units.length - 1) { n /= 1024; u++; }
+  return (n >= 100 ? Math.round(n) : n.toFixed(1)) + " " + units[u];
+}
 
 export function routeFromHash() {
   const parts = (location.hash || "").replace(/^#\/?/, "").split("/").map(decodeURIComponent);
