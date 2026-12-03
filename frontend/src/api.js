@@ -7,6 +7,7 @@ export const STAGES = ["plan", "images", "bases", "templates", "clones"];
 export const TABS = {
   plan: ["members", "settings", "change"],
   images: ["pins", "fetch"],
+  bases: ["inventory", "results", "builds", "build"],
 };
 
 export function fmtSize(bytes) {

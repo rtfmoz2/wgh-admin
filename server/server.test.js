@@ -42,18 +42,14 @@ test("humanSize formats like wgh-lab list", () => {
   assert.equal(S.humanSize(5 * 1024), "5 KiB");
 });
 
-test("parseLabList parses wgh-lab list rows, keeps every row", () => {
-  const text = [
-    "EDITION                 OS       ARCH    STATE  MADE              TESTED            INSTALL  SIZE     PID",
-    "alma-9-server           Mac      arm64   ready  2026-11-25 07:53  2026-12-01 09:35  6 min    3.1 GiB  -",
-    "debian-13-cloud         Proxmox  x86_64  ready  2026-12-01 20:23  -                 -        3.0 GiB  1234",
-    "",
-  ].join("\n");
-  const rows = S.parseLabList(text);
-  assert.equal(rows.length, 2);
-  assert.deepEqual(rows[0], { edition: "alma-9-server", os: "Mac", arch: "arm64", state: "ready", made: "2026-11-25 07:53", tested: "2026-12-01 09:35", install: "6 min", size: "3.1 GiB", pid: "-" });
-  assert.equal(rows[1].pid, "1234");
-  assert.deepEqual(S.parseLabList(""), []);
+test("inventory is the only base list the page needs", () => {
+  const fx = fixtureLab();
+  process.env.RESULTS_DB = fx.dbFile;
+  process.env.WGH_VMS = fx.vms;
+  S.closeDbs();
+  const inv = S.inventory();
+  assert.ok(inv.length >= 2 && inv.every((r) => r.lane && r.edition && r.state));
+  S.closeDbs();
 });
 
 test("previewArgs builds the allowlisted command and refuses the rest", () => {
@@ -108,9 +104,6 @@ test("inventory reads info files, sizes, states — and the tree has no phantom 
   assert.equal(byEd["ed-b"].state, "failed");
   assert.equal(byEd["ed-b"].size, "1.0 GiB");
   assert.equal(byEd["ed-b"].lane, "hv1");
-  const tree = S.treeLanes();
-  assert.deepEqual(tree.map((t) => t.host).sort(), ["hv1", "mac"]);
-  assert.ok(!tree.some((t) => !t.host || !t.edition), "no empty host/edition in tree");
   const filtered = S.inventory("ed-a");
   assert.equal(filtered.length, 1);
   assert.equal(filtered[0].edition, "ed-a");
@@ -179,10 +172,10 @@ test("HTTP: health + series + inventory round-trip on an ephemeral port", async 
   try {
     let r = await fetch(base + "/api/health");
     assert.equal(r.status, 200);
-    r = await fetch(base + "/api/tree");
+    r = await fetch(base + "/api/inventory");
     assert.equal(r.status, 200);
-    const tree = (await r.json()).tree;
-    assert.ok(tree.length >= 2 && tree.every((t) => t.host && t.edition));
+    const inv = (await r.json()).inventory;
+    assert.ok(inv.length >= 2 && inv.every((t) => t.lane && t.edition && t.state));
     r = await fetch(base + "/api/series?kind=lab");
     assert.equal(r.status, 200);
     assert.equal((await r.json()).series.length, 2);

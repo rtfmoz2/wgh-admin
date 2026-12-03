@@ -130,7 +130,7 @@ function startFromArgs(res, args) {
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-// The commands the Run tab may start (shell name -> wgh-lab command).
+// The commands the launcher may start (shell name -> wgh-lab command).
 const CMD_MAP = { build: "bases", run: "run", check: "check", connect: "connect", smoke: "smoke", lifecycle: "lifecycle" };
 
 // Lanes: where a base lives and what runs it. This is a deliberate
@@ -139,29 +139,10 @@ const CMD_MAP = { build: "bases", run: "run", check: "check", connect: "connect"
 const LANES = { mac: { os: "Mac", arch: "arm64" }, hv1: { os: "Proxmox", arch: "x86_64" }, pc: { os: "Hyper-V", arch: "x86_64" } };
 
 // ---------------------------------------------------------------------------
-// wgh-lab subprocesses: the only way the page starts anything, and the only
-// read of `wgh-lab list`. Stdout wins; stderr is the fallback because
-// `wgh-lab -h` prints usage there with exit code 0.
+// wgh-lab subprocesses: the only way the page starts anything (previews,
+// starts, stops). Stdout wins; stderr is the fallback because `wgh-lab -h`
+// prints usage there with exit code 0.
 // ---------------------------------------------------------------------------
-
-/**
- * Parse `wgh-lab list` fixed-width output into rows for the page, so the
- * Run tab shows a table like every other tab instead of a raw terminal
- * dump. Columns are separated by two or more spaces; Made/Tested keep
- * their single internal space ("2026-11-25 07:53"). The header row and
- * blank lines are dropped; every data row is kept (no truncation).
- */
-function parseLabList(text) {
-  const rows = [];
-  for (const line of String(text || "").split("\n")) {
-    const t = line.trim();
-    if (!t || t.startsWith("EDITION")) continue;
-    const f = t.split(/\s{2,}/);
-    if (f.length < 9) continue;
-    rows.push({ edition: f[0], os: f[1], arch: f[2], state: f[3], made: f[4], tested: f[5], install: f[6], size: f[7], pid: f[8] });
-  }
-  return rows;
-}
 
 /** Run the lab binary (or any command) and return combined output. */
 function run(cmd, args, timeout = 60000) {
@@ -820,26 +801,6 @@ function inventory(only) {
   return rows;
 }
 
-/**
- * The nav tree: real base lanes (mac/hv1/pc from the info files), never
- * raw DB hosts. Result rows with empty host/edition (e.g. the lab's own
- * Go tests) must not invent a phantom platform — that bug bit once.
- */
-function treeLanes() {
-  const counts = {};
-  for (const r of q("SELECT edition, COUNT(*) AS n FROM results GROUP BY edition")) counts[r.edition] = r.n;
-  const seen = {};
-  const rows = [];
-  for (const b of inventory()) {
-    const key = b.lane + "/" + b.edition;
-    if (seen[key]) continue;
-    seen[key] = true;
-    rows.push({ host: b.lane, edition: b.edition, n: counts[b.edition] || 0 });
-  }
-  rows.sort((a, b) => (a.host + b.edition < b.host + b.edition ? -1 : 1));
-  return rows;
-}
-
 // ---------------------------------------------------------------------------
 // HTTP API: small JSON endpoints the Svelte frontend calls, plus the Svelte
 // bundle itself (frontend/dist, same origin) and the /events live tail.
@@ -864,15 +825,8 @@ function createServer() {
       } else if (url.pathname === "/api/inventory") {
         const r = json({ inventory: inventory(params.only) });
         res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
-      } else if (url.pathname === "/api/tree") {
-        const r = json({ tree: treeLanes() });
-        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
       } else if (url.pathname === "/api/runs") {
         const r = json({ runs: runs() });
-        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
-      } else if (url.pathname === "/api/lab") {
-        const out = await run(labBin(), ["list"]);
-        const r = json({ rows: parseLabList(out) });
         res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
       } else if (url.pathname === "/api/preview") {
         try {
@@ -1091,7 +1045,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  createServer, closeDbs, humanSize, buildArgs, previewArgs, parseLabList, inventory, treeLanes,
+  createServer, closeDbs, humanSize, buildArgs, previewArgs, inventory,
   series, builds, runs, CMD_MAP, stopRun, startRun, runningState, matchOnly, planFull, buildPlanArgs,
   sourcesPins, imagesFull, buildImagesArgs, verifyImage, purgeImage,
   getToken: () => token,
