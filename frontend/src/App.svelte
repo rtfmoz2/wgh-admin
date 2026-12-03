@@ -1,5 +1,5 @@
 <script>
-  import { STAGES, TABS, routeFromHash, get, postAction, ensureToken, watchEvents, fmtSize, theme, setTheme } from "./api.js";
+  import { STAGES, TABS, routeFromHash, get, postAction, ensureToken, watchEvents, fmtSize, theme, setTheme, urlHost } from "./api.js";
 
   let stage = "plan";
   let tab = "members";
@@ -31,6 +31,10 @@
   let rebuildOnly = "";
   let rebuildPreview = null;
   let rebuildMsg = null;
+  let fetchFilePreview = null;
+  let fetchFileMsg = null;
+  let fetchFileName = "";
+  let fetchFileHost = "";
   let clones = null;
   let clonesErr = "";
   let launchCmd = "run";
@@ -78,6 +82,21 @@
         if (d.error) { images = null; imagesErr = d.error; }
         else images = d.images;
       } catch (e) { images = null; imagesErr = String(e.message || e); }
+    }
+    if (stage === "images" && tab === "fetch" && item.length === 2 && !images) {
+      imagesErr = "";
+      try {
+        const d = await get("/api/images");
+        if (d.error) { images = null; imagesErr = d.error; }
+        else images = d.images;
+      } catch (e) { images = null; imagesErr = String(e.message || e); }
+    }
+    if (stage === "images" && tab === "fetch" && item.length === 2) {
+      fetchFileMsg = null;
+      fetchFilePreview = await postAction("/api/images/fetch-file-preview", { edition: item[0], arch: item[1] });
+      const fpin = (images || []).find((x) => x.edition === item[0] && x.arch === item[1]);
+      fetchFileName = fpin && fpin.file ? fpin.file.split("/").pop() : "";
+      fetchFileHost = fpin ? urlHost(fpin.image) : "";
     }
     if (stage === "templates") {
       templatesErr = "";
@@ -247,6 +266,25 @@
     if (r.started) fetchPreview = null;
   }
 
+  async function doFetchFileStart() {
+    fetchFileMsg = null;
+    const r = await postAction("/api/images/fetch-file-start", { edition: item[0], arch: item[1] });
+    fetchFileMsg = r.started ? "started " + r.started : r.error;
+    if (r.started) fetchFilePreview = null;
+  }
+
+  function goFetch(edition, arch) {
+    // Carry the pin over: show what it's for and preselect a builder
+    // host that actually uses it (hv1/pc hold builder caches; mac is
+    // this machine, so it never needs a copy).
+    const pin = (images || []).find((x) => x.edition === edition && x.arch === arch);
+    const remote = ((pin && pin.usedBy) || []).find((h) => h === "hv1" || h === "pc");
+    if (remote) fetchHost = remote;
+    fetchPreview = null;
+    imagesMsg = null;
+    show("images", "fetch", [edition, arch]);
+  }
+
   function applyRoute() {
     const r = routeFromHash();
     stage = r.stage;
@@ -264,16 +302,33 @@
     document.querySelector(".content")?.scrollTo({ top: 0 });
   }
 
+  let lastRun = null;
+
+  async function onFetchEnded() {
+    // A fetch just landed or died: re-read what's on disk so the
+    // section reports its outcome instead of going stale, then say
+    // which it was.
+    if (!(stage === "images" && tab === "fetch" && item.length === 2)) return;
+    await loadStage();
+    const done = (images || []).find((x) => x.edition === item[0] && x.arch === item[1]);
+    fetchFileMsg = done && done.cached
+      ? "Fetch finished — the file is in the cache."
+      : "Fetch ended but the file is still missing — check the lab log.";
+  }
+
   function mount() {
     ensureToken();
     if (!location.hash) location.hash = "#/plan/members";
     else applyRoute();
     window.addEventListener("hashchange", applyRoute);
     watchEvents((m) => {
+      const wasFetch = lastRun && lastRun.startsWith("fetch ");
       running = m.run;
+      lastRun = m.run ? m.run.display : null;
       pill = m.run
         ? `${m.run.display} (since ${m.run.started.slice(11, 16)})`
         : `live · ${m.c} rows · ${m.t.slice(11, 19)}`;
+      if (wasFetch && !m.run) onFetchEnded();
     });
   }
   mount();
@@ -310,7 +365,7 @@
 <div class="main">
   <ul class="stages">
     {#each STAGES as s (s)}
-      <li><a class:on={stage === s} on:click={() => show(s, (TABS[s] || [])[0])}><span>{s[0].toUpperCase() + s.slice(1)}</span><span class="n">{s === "plan" ? planN : s === "images" && images ? images.length : s === "bases" && inv.length ? inv.length : s === "templates" && templates ? templates.length : s === "clones" ? cloneN : ""}</span></a></li>
+      <li><a class:on={stage === s} href={"#/" + s + "/" + (TABS[s] || [])[0]}><span>{s[0].toUpperCase() + s.slice(1)}</span><span class="n">{s === "plan" ? planN : s === "images" && images ? images.length : s === "bases" && inv.length ? inv.length : s === "templates" && templates ? templates.length : s === "clones" ? cloneN : ""}</span></a></li>
     {/each}
   </ul>
   <div class="content">
@@ -386,7 +441,7 @@
         {:else}
           <p>{images.filter((i) => i.cached).length} of {images.length} pins are on disk.</p>
           <table><thead><tr><th>Edition</th><th>Arch</th><th>Used by</th><th>Cached</th><th>Size</th><th></th></tr></thead>
-          <tbody>{#each images as i (i.edition + "/" + i.arch)}<tr class:picked={item.length === 2 && item[0] === i.edition && item[1] === i.arch}><td>{i.edition}</td><td>{i.arch}</td><td>{i.usedBy.join(", ") || "—"}</td><td class:missing={!i.cached}>{i.cached ? "yes" : "no"}</td><td class="num">{i.cached ? fmtSize(i.size) : "—"}</td><td><button type="button" on:click={() => show("images", "pins", [i.edition, i.arch])}>select</button> <button type="button" on:click={() => doVerify(i.edition, i.arch)}>verify</button> {#if i.inCache && i.cached}<button type="button" on:click={() => doPurge(i.edition, i.arch)}>purge</button>{/if}</td></tr>{/each}</tbody></table>
+          <tbody>{#each images as i (i.edition + "/" + i.arch)}<tr class:picked={item.length === 2 && item[0] === i.edition && item[1] === i.arch}><td>{i.edition}</td><td>{i.arch}</td><td>{i.usedBy.join(", ") || "—"}</td><td class:missing={!i.cached}>{i.cached ? "yes" : "no"}</td><td class="num">{i.cached ? fmtSize(i.size) : "—"}</td><td><button type="button" on:click={() => show("images", "pins", [i.edition, i.arch])}>select</button> <button type="button" on:click={() => doVerify(i.edition, i.arch)}>verify</button> {#if i.inCache && i.cached}<button type="button" on:click={() => doPurge(i.edition, i.arch)}>purge</button>{:else if !i.cached}<button type="button" title="Copy the builder cache here (fetches everything missing)" on:click={() => goFetch(i.edition, i.arch)}>fetch…</button>{/if}</td></tr>{/each}</tbody></table>
           {#if item.length === 2}
             {@const sel = (images || []).find((x) => x.edition === item[0] && x.arch === item[1])}
             {#if sel}<p>Selected: <strong>{sel.edition} {sel.arch}</strong> — {sel.image} · sums: {sel.sums} · {sel.inCache ? "cache file" : "hand-fetched file"}: {sel.file || "—"}</p>{/if}
@@ -395,13 +450,35 @@
           {#if imagesMsg}<p>{imagesMsg}</p>{/if}
         {/if}
       {:else if tab === "fetch"}
-        <h3>Copy a builder host's media cache here</h3>
+        {#if item.length === 2}
+          {@const fp = (images || []).find((x) => x.edition === item[0] && x.arch === item[1])}
+          {#if fp}<h3>Fetch this image</h3>
+          <p>For <strong>{fp.edition} {fp.arch}</strong>{fp.usedBy.length ? ` (used by ${fp.usedBy.join(", ")})` : ""} — just this file, straight into the cache.</p>{/if}
+          {#if fetchFilePreview}
+            {#if fetchFilePreview.error}
+              {#if item.length === 2 && /already cached/.test(fetchFilePreview.error)}
+                <p>{item[0]} {item[1]} is already in the cache — nothing to fetch. <button class="action" type="button" on:click={() => doVerify(item[0], item[1])}>Verify it</button></p>
+                {#if verifyRes}{#if verifyRes.error}<p class="refused">{verifyRes.error}</p>{:else}<p>sha256 {verifyRes.sha256.slice(0, 16)}… — {#if verifyRes.match === null}{verifyRes.note}{:else if verifyRes.match}MATCH{:else}<span class="missing">MISMATCH</span>{/if}</p>{/if}{/if}
+              {:else}<p class="refused">{fetchFilePreview.error}</p>{/if}
+            {:else}
+              <p>Download <strong>{fetchFileName}</strong> from {fetchFileHost} into the cache. Resumes partials.</p>
+              <button class="action" type="button" on:click={doFetchFileStart}>Start download</button>
+              <details><summary>Exact command</summary><pre class="command fetch-file">{fetchFilePreview.command}</pre></details>
+            {/if}
+          {/if}
+          {#if fetchFileMsg}<p>{fetchFileMsg}</p>{/if}
+        {/if}
+        <h3>Or copy a builder host's whole media cache</h3>
         <form class="filters" on:submit|preventDefault={doFetchPreview}>
           <label>Host <select bind:value={fetchHost}><option>hv1</option><option>pc</option><option>mac</option></select></label>
           <button class="action" type="submit">Preview</button>
           <button class="action" type="button" on:click={doFetchStart}>Start</button>
         </form>
-        {#if fetchPreview}{#if fetchPreview.error}<p class="refused">{fetchPreview.error}</p>{:else}<h3>Preview</h3><pre class="command">{fetchPreview.command}</pre>{/if}{/if}
+        {#if fetchPreview}
+          {#if fetchPreview.error}<p class="refused">{fetchPreview.error}</p>
+          {:else}<p>Ready: copy everything missing from the <strong>{fetchHost}</strong> builder cache.</p>
+          <details><summary>Exact command</summary><pre class="command">{fetchPreview.command}</pre></details>{/if}
+        {/if}
         {#if imagesMsg}<p>{imagesMsg}</p>{/if}
         {#if running}<p>Running: <strong>{running.display}</strong> — a second start will be refused until it ends.</p>{/if}
       {/if}

@@ -86,13 +86,15 @@ function runningState() {
   return running;
 }
 
-/** Record cmd as the running change; a second start names what's running. */
-function startRun(display, child) {
+/** Record cmd as the running change; a second start names what's running.
+  kind is "lab" for wgh-lab children (stopped through the lab) or
+  "plain" for anything else (a graceful stop interrupts it direct). */
+function startRun(display, child, kind = "lab") {
   const cur = runningState();
   if (cur) {
     throw Object.assign(new Error(`${cur.display} is running (since ${cur.started.toLocaleTimeString()}); wait for it or stop it first`), { code: 409 });
   }
-  const r = { display, child, started: new Date() };
+  const r = { display, child, started: new Date(), kind };
   child.on("exit", () => { if (running === r) running = null; });
   child.on("error", () => { if (running === r) running = null; });
   running = r;
@@ -100,22 +102,22 @@ function startRun(display, child) {
 }
 
 /**
- * Spawn already-allowlisted args as the single running change. The
- * token check and the arg build happen in the caller; this owns the
- * spawn-or-refuse tail every start endpoint shares.
+ * Spawn an already-allowlisted child as the single running change.
+ * The token check and the child construction happen in the caller;
+ * this owns the spawn-or-refuse tail every start endpoint shares.
  */
-function startFromArgs(res, args) {
-  const display = "wgh-lab " + args.join(" ");
+function startChild(res, display, spawnFn, onExit, kind = "lab") {
   let child;
   try {
-    child = spawnChild(args);
+    child = spawnFn();
   } catch (e) {
     const r = json({ error: "can't start: " + String((e && e.message) || e) }, 500);
     res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
     return;
   }
+  if (onExit) child.on("exit", onExit);
   try {
-    startRun(display, child);
+    startRun(display, child, kind);
   } catch (e) {
     try { child.kill("SIGKILL"); } catch { /* already gone */ }
     const r = json({ error: String((e && e.message) || e) }, e.code === 409 ? 409 : 500);
@@ -124,6 +126,10 @@ function startFromArgs(res, args) {
   }
   const r = json({ started: display });
   res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+}
+
+function startFromArgs(res, args) {
+  startChild(res, "wgh-lab " + args.join(" "), () => spawnChild(args));
 }
 
 /** Escape text for embedding in HTML. */
@@ -607,6 +613,36 @@ function buildCleanArgs(f) {
   return ["clean"];
 }
 
+/**
+ * Build a single-file fetch: download just this pin's image into the
+ * cache with curl (resume partials, like the lab's own fetch). Only
+ * http(s) pins that map into the cache qualify — hand-fetched files
+ * are the user's to place, and cached files purge first. Runs as a
+ * single-writer child so it 409s, stops, and logs like any start.
+ */
+function buildFetchFile(f) {
+  const pin = findPin(f.edition, f.arch);
+  if (!pin) throw new Error(`no pin for ${f.edition || "?"} ${f.arch || "?"}`);
+  const { file, inCache } = pinFile(pin);
+  if (!file || !inCache) {
+    throw new Error("only http(s)-pinned cache files fetch here; hand-fetched files go in ~/Downloads yourself");
+  }
+  let size = -1;
+  try {
+    size = fs.statSync(file).size;
+  } catch {
+    /* missing: the fetchable case */
+  }
+  if (size >= 0) throw new Error(`${file.split("/").pop()} is already cached; purge it first to re-fetch`);
+  const part = file + ".part";
+  return {
+    display: `fetch ${file.split("/").pop()}`,
+    cmd: ["curl", "-fsSL", "--retry", "5", "-C", "-", "-o", part, pin.image],
+    file,
+    part,
+  };
+}
+
 /** Find one pin by edition and arch, or null. */
 function findPin(edition, arch) {
   const pins = sourcesPins();
@@ -634,11 +670,64 @@ function pinFile(pin) {
 }
 
 /**
- * Hash a cached image and compare it against a sha256: pin. URL
- * CHECKSUM pins are reported, not decided: fetching the
- * distribution's sums file is the lab's job at build time, and a
- * page-side fetch would be a second implementation of it. `none`
- * pins have nothing to check against.
+ * Find an image's checksum in a CHECKSUM file, mirroring the lab's
+ * sum_of: "SHA256 (NAME) = hex" (Fedora, Rocky, CentOS), "hex  NAME"
+ * or "hex *NAME" (Alma, Debian, Ubuntu, Amazon), or a file holding
+ * the hash alone (Alpine's NAME.sha512). Length decides the algo.
+ */
+function matchSums(text, name) {
+  const hexOf = (hex) => {
+    const h = hex.toLowerCase();
+    if (/^[0-9a-f]{64}$/.test(h)) return { algo: "sha256", hex: h };
+    if (/^[0-9a-f]{128}$/.test(h)) return { algo: "sha512", hex: h };
+    return null;
+  };
+  let only = null;
+  for (const raw of String(text || "").split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    let m = line.match(/^SHA(256|512)\s*\(\s*([^)]+?)\s*\)\s*=\s*([0-9a-fA-F]+)\s*$/);
+    if (m && (m[2] === name || m[2].endsWith("/" + name))) {
+      const w = hexOf(m[3]);
+      if (w) return w;
+      continue;
+    }
+    m = line.match(/^([0-9a-fA-F]+)\s+\*?(\S+)\s*$/);
+    if (m && (m[2] === name || m[2].endsWith("/" + name))) {
+      const w = hexOf(m[1]);
+      if (w) return w;
+      continue;
+    }
+    m = line.match(/^([0-9a-fA-F]+)$/);
+    if (m) only = m[1];
+  }
+  return only ? hexOf(only) : null;
+}
+
+/** Fetch a sums file, capped: CHECKSUM files are kilobytes. */
+async function fetchSums(url) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 30000);
+  try {
+    const r = await fetch(url, { signal: ctl.signal, redirect: "follow" });
+    if (!r.ok) return null;
+    const len = Number(r.headers.get("content-length") || 0);
+    if (len > 2 * 1024 * 1024) return null;
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > 2 * 1024 * 1024) return null;
+    return buf.toString("utf8");
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/**
+ * Hash a cached image and compare it against its pin. sha256: pins
+ * decide directly; URL CHECKSUM pins are downloaded and parsed the
+ * way the lab does (Fedora's signature is not re-checked here — the
+ * build does that). `none` pins have nothing to check against.
  */
 async function verifyImage(f) {
   const pin = findPin(f.edition, f.arch);
@@ -651,17 +740,33 @@ async function verifyImage(f) {
   } catch {
     return json({ error: `${file} is not on disk` }, 400);
   }
-  const hash = require("node:crypto").createHash("sha256");
+  const crypto = require("node:crypto");
+  const sha = crypto.createHash("sha256");
+  const sha512sum = crypto.createHash("sha512");
   await new Promise((resolve, reject) => {
-    fs.createReadStream(file).on("data", (c) => hash.update(c)).on("end", resolve).on("error", reject);
+    fs.createReadStream(file).on("data", (c) => { sha.update(c); sha512sum.update(c); }).on("end", resolve).on("error", reject);
   });
-  const sha256 = hash.digest("hex");
-  const m = /^(sha256:)([0-9a-fA-F]{64})$/.exec(pin.sums || "");
+  const sha256 = sha.digest("hex");
+  const m = /^sha256:([0-9a-fA-F]{64})$/.exec(pin.sums || "");
   if (m) {
-    const match = sha256 === m[2].toLowerCase();
+    const match = sha256 === m[1].toLowerCase();
     return json({ file, size, sha256, pin: pin.sums, match });
   }
-  return json({ file, size, sha256, pin: pin.sums, match: null, note: "URL and none pins are reported, not decided" });
+  if (/^https?:\/\//.test(pin.sums || "")) {
+    const sumsText = await fetchSums(pin.sums);
+    if (!sumsText) {
+      return json({ file, size, sha256, pin: pin.sums, match: null, note: "reported, not decided: couldn't fetch the sums file" });
+    }
+    const want = matchSums(sumsText, file.split("/").pop());
+    if (!want) {
+      return json({ file, size, sha256, pin: pin.sums, match: null, note: "reported, not decided: sums give no checksum for this file" });
+    }
+    const got = want.algo === "sha256" ? sha256 : sha512sum.digest("hex");
+    const match = got === want.hex;
+    const sig = /^fedora-/i.test(pin.edition) ? " (signature not checked here — the build checks it)" : "";
+    return json({ file, size, sha256, pin: pin.sums, match, note: match ? "checked against the distribution's CHECKSUM" + sig : undefined });
+  }
+  return json({ file, size, sha256, pin: pin.sums, match: null, note: "reported, not decided: nothing to check a none pin against" });
 }
 
 /**
@@ -1006,6 +1111,44 @@ function createServer() {
           const r = json({ error: String((e && e.message) || e) }, 400);
           res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
         }
+      } else if (url.pathname === "/api/images/fetch-file-preview") {
+        const body = await checkAction(req, res);
+        if (!body) return;
+        try {
+          const job = buildFetchFile(body);
+          const r = json({ command: job.cmd.join(" ") });
+          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+        } catch (e) {
+          const r = json({ error: String((e && e.message) || e) }, 400);
+          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+        }
+      } else if (url.pathname === "/api/images/fetch-file-start") {
+        const body = await checkAction(req, res);
+        if (!body) return;
+        let job;
+        try {
+          job = buildFetchFile(body);
+        } catch (e) {
+          const r = json({ error: String((e && e.message) || e) }, 400);
+          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+          return;
+        }
+        const { spawn } = require("node:child_process");
+        startChild(
+          res,
+          job.display,
+          () => spawn(job.cmd[0], job.cmd.slice(1), { stdio: ["ignore", "pipe", "pipe"] }),
+          (code) => {
+            if (code === 0) {
+              try {
+                fs.renameSync(job.part, job.file);
+              } catch {
+                /* curl said ok but the file isn't there; next loadStage shows it missing */
+              }
+            }
+          },
+          "plain"
+        );
       } else if (url.pathname === "/api/images/fetch-start") {
         const body = await checkAction(req, res);
         if (!body) return;
@@ -1132,6 +1275,19 @@ async function stopRun(force) {
     runningState();
     return running ? "still stopping " + cur.display : "interrupted " + cur.display;
   }
+  if (cur.kind !== "lab") {
+    // Not a lab child (a curl fetch): there is nothing to ask, so
+    // interrupt it direct. The .part resume file stays for next time.
+    try {
+      if (cur.child.exitCode === null) cur.child.kill("SIGINT");
+    } catch {
+      /* already gone */
+    }
+    const deadline = Date.now() + 10_000;
+    while (runningState() === cur && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+    runningState();
+    return running ? "still stopping " + cur.display : "interrupted " + cur.display;
+  }
   try {
     const out = await run(labBin(), ["stop"]);
     const line = String(out).trim().split("\n").pop() || "";
@@ -1164,7 +1320,7 @@ module.exports = {
   createServer, closeDbs, humanSize, buildArgs, previewArgs, inventory,
   series, builds, runs, CMD_MAP, stopRun, startRun, runningState, matchOnly, planFull, buildPlanArgs,
   sourcesPins, imagesFull, buildImagesArgs, verifyImage, purgeImage, parseBasesDryRun, templatesFull,
-  clonesFull, buildCleanArgs,
+  clonesFull, buildCleanArgs, buildFetchFile, matchSums,
   getToken: () => token,
   setSpawnChild: (fn) => { spawnChild = fn; },
 };
