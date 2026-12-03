@@ -1,5 +1,5 @@
 <script>
-  import { STAGES, TABS, routeFromHash, get, postAction, ensureToken, watchEvents, fmtSize } from "./api.js";
+  import { STAGES, TABS, routeFromHash, get, postAction, ensureToken, watchEvents, fmtSize, theme, setTheme } from "./api.js";
 
   let stage = "plan";
   let tab = "members";
@@ -46,6 +46,12 @@
   let runsErr = "";
   let pill = "idle";
   let running = null;
+  let dark = theme() !== "light";
+
+  function toggleTheme() {
+    dark = !dark;
+    setTheme(dark ? "dark" : "light");
+  }
 
   // Change-tab forms.
   let addEdition = "", addHost = "mac", addArch = "arm64", addImage = "", addSums = "";
@@ -300,7 +306,7 @@
 
 </script>
 
-<header class="top"><span class="logo">wgh-admin</span><span class="sp"></span><span class:pill={true} class:live={pill !== "idle"}>{pill}</span></header>
+<header class="top"><span class="logo">wgh-admin</span><span class="sp"></span><span class:pill={true} class:live={pill !== "idle"}>{pill}</span><button class="theme-switch" class:on={dark} type="button" role="switch" aria-checked={dark} title="Switch color theme" aria-label="Switch color theme" on:click={toggleTheme}><span class="knob"></span></button></header>
 <div class="main">
   <ul class="stages">
     {#each STAGES as s (s)}
