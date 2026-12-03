@@ -1,0 +1,51 @@
+// Shared client for the stages UI: same-origin JSON, the startup
+// token, stage/tab/item routing in the URL hash, and the live pill.
+export const STAGES = ["plan", "images", "bases", "templates", "clones"];
+
+// Tabs per stage. Only plan exists so far; later stages extend this
+// (the shell renders whatever the active stage declares).
+export const TABS = {
+  plan: ["members", "settings", "change"],
+};
+
+export function routeFromHash() {
+  const parts = (location.hash || "").replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  const stage = STAGES.includes(parts[0]) ? parts[0] : "plan";
+  const tabs = TABS[stage] || [];
+  const tab = tabs.includes(parts[1]) ? parts[1] : tabs[0];
+  return { stage, tab, item: parts.slice(2).filter(Boolean) };
+}
+
+export async function get(path) {
+  const r = await fetch(path);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+let token = "";
+export async function ensureToken() {
+  if (!token) token = await get("/api/token").then((d) => d.token).catch(() => "");
+  return token;
+}
+
+export async function postAction(path, fields) {
+  await ensureToken();
+  const r = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token, ...fields }),
+  });
+  return r.json();
+}
+
+export function watchEvents(onmsg) {
+  const es = new EventSource("/events");
+  es.onmessage = (e) => {
+    try {
+      onmsg(JSON.parse(e.data));
+    } catch {
+      /* keep the last good state */
+    }
+  };
+  return es;
+}

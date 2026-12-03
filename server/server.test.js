@@ -271,3 +271,105 @@ test("start refuses unknown commands with 400, before spawning", async (t) => {
   const st = await (await fetch(base + "/api/state")).json();
   assert.equal(st.running, null);
 });
+
+test("planFull reads lanes, flags, orphans, and settings", () => {
+  const fx = fixtureLab();
+  fs.mkdirSync(path.join(fx.vms, "ed-orphan"), { recursive: true });
+  fs.writeFileSync(path.join(fx.vms, "ed-orphan", "info"), "edition: ed-orphan\narch: arm64\nmade: 2026-11-25T00:51Z\nchecked: PASS ed-orphan\n");
+  fs.mkdirSync(path.join(fx.root, "config"), { recursive: true });
+  fs.writeFileSync(path.join(fx.root, "config", "plan.yaml"), [
+    "packages: https://example.com/client/",
+    "gateway:",
+    "  host: gw-1.example.com",
+    "  port: 9443",
+    "hosts:",
+    "  hv1:",
+    "    arch: x86_64",
+    "    driver: proxmox",
+    "    bases:",
+    "      - ed-b",
+    "bases:",
+    "  - ed-a",
+    "  - ed-gone",
+    "upgrade_from:",
+    "  version: 0.22.11",
+    "",
+  ].join("\n"));
+  process.env.RESULTS_DB = fx.dbFile;
+  process.env.WGH_VMS = fx.vms;
+  S.closeDbs();
+  const p = S.planFull();
+  const byLane = Object.fromEntries(p.lanes.map((l) => [l.lane, l]));
+  assert.deepEqual(Object.keys(byLane).sort(), ["hv1", "mac"]);
+  assert.equal(byLane.mac.os, "Mac");
+  assert.equal(byLane.hv1.driver, "proxmox");
+  assert.equal(byLane.hv1.settings.arch, "x86_64");
+  const macEd = Object.fromEntries(byLane.mac.editions.map((e) => [e.edition, e]));
+  assert.deepEqual([macEd["ed-a"].built, macEd["ed-a"].state], [true, "ready"]);
+  assert.deepEqual([macEd["ed-gone"].built, macEd["ed-gone"].state], [false, "missing"]);
+  assert.equal(p.settings.gateway.host, "gw-1.example.com");
+  assert.equal(p.settings.packages, "https://example.com/client/");
+  assert.equal(p.settings.upgrade_from.version, "0.22.11");
+  assert.deepEqual(p.orphans, [{ lane: "mac", edition: "ed-orphan", state: "ready" }]);
+  S.closeDbs();
+});
+
+test("planFull is null when the plan cannot be read", () => {
+  const fx = fixtureLab();
+  process.env.RESULTS_DB = fx.dbFile;
+  process.env.WGH_VMS = fx.vms;
+  S.closeDbs();
+  assert.equal(S.planFull(), null);
+  S.closeDbs();
+});
+
+test("buildPlanArgs builds add/delete and refuses the rest", () => {
+  assert.deepEqual(
+    S.buildPlanArgs({ action: "add", edition: "ed-a", host: "mac", arch: "arm64" }),
+    ["add", "ed-a", "-host", "mac", "-arch", "arm64"]
+  );
+  assert.deepEqual(
+    S.buildPlanArgs({ action: "add", edition: "debian-13-cloud", host: "hv1", arch: "x86_64", image: "https://example.com/d.img", sums: "sha256:" + "ab".repeat(32) }),
+    ["add", "debian-13-cloud", "-host", "hv1", "-arch", "x86_64", "-image", "https://example.com/d.img", "-sums", "sha256:" + "ab".repeat(32)]
+  );
+  assert.deepEqual(
+    S.buildPlanArgs({ action: "delete", edition: "ed-a", host: "mac", arch: "arm64", purge: true }),
+    ["delete", "ed-a", "-host", "mac", "-arch", "arm64", "-purge"]
+  );
+  for (const bad of [
+    { action: "drop", edition: "ed-a", host: "mac", arch: "arm64" },
+    { action: "add", edition: "../x", host: "mac", arch: "arm64" },
+    { action: "add", edition: "ED-A", host: "mac", arch: "arm64" },
+    { action: "add", edition: "ed-a", host: "nope", arch: "arm64" },
+    { action: "add", edition: "ed-a", host: "mac", arch: "../../x" },
+    { action: "add", edition: "ed-a", host: "mac", arch: "arm64", image: "ftp://x/y", sums: "none" },
+    { action: "add", edition: "ed-a", host: "mac", arch: "arm64", image: "https://example.com/d.img", sums: "md5:abc" },
+  ]) {
+    assert.throws(() => S.buildPlanArgs(bad), /unknown plan action|bad edition|unknown host|bad arch|-image|-sums/);
+  }
+});
+
+test("plan endpoints: read, preview, and guarded start", async (t) => {
+  const { base, token } = await runnerServer(t);
+  fs.mkdirSync(path.join(process.env.WGH_LAB_CONFIG), { recursive: true });
+  fs.writeFileSync(path.join(process.env.WGH_LAB_CONFIG, "plan.yaml"), "bases:\n  - ed-a\n");
+  let r = await fetch(base + "/api/plan");
+  assert.equal(r.status, 200);
+  const plan = (await r.json()).plan;
+  assert.ok(plan.lanes.find((l) => l.lane === "mac").editions.find((e) => e.edition === "ed-a"));
+  r = await post(base, "/api/plan-preview", { action: "add", edition: "ed-a", host: "mac", arch: "arm64", token });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).command, "wgh-lab add ed-a -host mac -arch arm64");
+  r = await post(base, "/api/plan-preview", { action: "add", edition: "../x", host: "mac", arch: "arm64", token });
+  assert.equal(r.status, 400);
+  r = await post(base, "/api/plan-start", { action: "add", edition: "ed-a", host: "mac", arch: "arm64" });
+  assert.equal(r.status, 403);
+  r = await post(base, "/api/plan-start", { action: "drop", edition: "ed-a", host: "mac", arch: "arm64", token });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /unknown plan action/);
+  r = await post(base, "/api/plan-start", { action: "add", edition: "ed-a", host: "mac", arch: "arm64", token });
+  assert.equal(r.status, 200);
+  assert.match((await r.json()).started, /wgh-lab add ed-a -host mac -arch arm64/);
+  r = await post(base, "/api/stop", { token, force: true });
+  assert.equal(r.status, 200);
+});

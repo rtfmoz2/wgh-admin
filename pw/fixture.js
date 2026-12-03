@@ -44,8 +44,12 @@ function fixture({ extraLanes = 0 } = {}) {
   return { root, vms, dbFile, bin, log: path.join(root, "stub.log") };
 }
 
-async function startServer(port, envExtra = {}, fixtureOpts) {
+async function startServer(port, envExtra = {}, fixtureOpts = {}) {
   const fx = fixture(fixtureOpts);
+  if (fixtureOpts.planYaml) {
+    // WGH_LAB_CONFIG is the config dir itself: the plan sits at its top.
+    fs.writeFileSync(path.join(fx.root, "plan.yaml"), fixtureOpts.planYaml);
+  }
   const env = {
     ...process.env,
     RESULTS_DB: fx.dbFile,
