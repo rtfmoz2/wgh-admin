@@ -307,6 +307,158 @@ function planExpected() {
   return out;
 }
 
+/**
+ * The whole plan: lanes with their editions plus the background
+ * settings, so the Plan stage can show what should exist (and what
+ * the lab works with) straight from `plan.yaml`. Membership rows
+ * carry their build state from inventory(): member + built, member
+ * + missing, or orphan (built, not in the plan). Null when the plan
+ * can't be read.
+ */
+function planFull() {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(labConfigDir(), "plan.yaml"), "utf8");
+  } catch {
+    return null;
+  }
+  const lanes = {};
+  const lane = (name) => {
+    if (!lanes[name] && LANES[name]) {
+      lanes[name] = {
+        lane: name,
+        os: LANES[name].os,
+        arch: LANES[name].arch,
+        driver: name === "mac" ? "qemu" : "",
+        editions: [],
+        settings: {},
+      };
+    }
+    return lanes[name] || null;
+  };
+  const settings = { gateway: {}, packages: "", upgrade_from: {} };
+  let top = "";
+  let host = "";
+  let inBases = false;
+  for (const line of text.split("\n")) {
+    if (!line.trim() || line.trimStart().startsWith("#")) continue;
+    const indent = line.match(/^ */)[0].length;
+    const t = line.trim();
+    if (indent === 0) {
+      const m = t.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+      if (!m) continue;
+      top = m[1];
+      host = "";
+      inBases = false;
+      if (top === "packages" && m[2]) settings.packages = m[2];
+      continue;
+    }
+    if (top === "bases" && indent === 2 && t.startsWith("- ")) {
+      const l = lane("mac");
+      if (l && t.slice(2).trim()) l.editions.push(t.slice(2).trim().split(/\s+/)[0]);
+      continue;
+    }
+    if (top === "hosts") {
+      if (indent === 2 && t.endsWith(":")) {
+        host = t.slice(0, -1);
+        inBases = false;
+        lane(host);
+        continue;
+      }
+      const l = lane(host);
+      if (!l) continue;
+      if (inBases && !(t.startsWith("- ") && indent > 4)) inBases = false;
+      if (inBases) {
+        if (t.slice(2).trim()) l.editions.push(t.slice(2).trim().split(/\s+/)[0]);
+        continue;
+      }
+      if (indent === 4 && t === "bases:") { inBases = true; continue; }
+      if (indent === 4) {
+        inBases = false;
+        const m = t.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+        if (m) {
+          l.settings[m[1]] = m[2];
+          if (m[1] === "arch" && m[2]) l.arch = m[2];
+          if (m[1] === "driver" && m[2]) l.driver = m[2];
+        }
+        continue;
+      }
+      continue;
+    }
+    if (top === "gateway" && indent === 2) {
+      const m = t.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+      if (m) settings.gateway[m[1]] = m[2];
+      continue;
+    }
+    if (top === "upgrade_from" && indent === 2) {
+      const m = t.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+      if (m) settings.upgrade_from[m[1]] = m[2];
+      continue;
+    }
+  }
+  // Build state per member, from the same inventory the Bases stage
+  // shows, so the two views can't disagree.
+  const byKey = {};
+  for (const r of inventory()) byKey[r.lane + "/" + r.edition] = r;
+  const members = new Set();
+  const out = [];
+  for (const name of Object.keys(lanes)) {
+    const l = lanes[name];
+    const rows = [];
+    for (const edition of l.editions) {
+      const key = name + "/" + edition;
+      members.add(key);
+      const inv = byKey[key];
+      rows.push({ edition, built: !!inv && inv.state !== "missing", state: inv ? inv.state : "missing" });
+    }
+    out.push({ lane: l.lane, os: l.os, arch: l.arch, driver: l.driver, settings: l.settings, editions: rows });
+  }
+  const orphans = [];
+  for (const r of Object.values(byKey)) {
+    const key = r.lane + "/" + r.edition;
+    if (!members.has(key) && r.state !== "missing") orphans.push({ lane: r.lane, edition: r.edition, state: r.state });
+  }
+  return { lanes: out, orphans, settings };
+}
+
+/** Edition names the lab accepts (mirrors its own check): lowercase
+  letters and digits joined by single dots or dashes. Anything else
+  can't name a path inside its own base, so the page refuses it. */
+const EDITION_RE = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
+
+/**
+ * Build the child command for a Plan form: [wgh-lab-cmd, ...flags].
+ * Shape is allowlisted like buildArgs; the lab validates semantics
+ * (unknown base script, already a member, unpinned cloud image) and
+ * its errors surface verbatim. Delete without -purge edits the plan
+ * only and reports what's left on disk; -purge removes the built
+ * base too.
+ */
+function buildPlanArgs(f) {
+  if (f.action !== "add" && f.action !== "delete") {
+    throw new Error(`unknown plan action ${JSON.stringify(f.action || "")}; want add or delete`);
+  }
+  if (!EDITION_RE.test(f.edition || "")) throw new Error(`bad edition ${JSON.stringify(f.edition || "")}`);
+  if (!LANES[f.host]) throw new Error(`unknown host ${JSON.stringify(f.host || "")}; want one of ${Object.keys(LANES).join(", ")}`);
+  if (!/^[a-z0-9_]+$/.test(f.arch || "")) throw new Error(`bad arch ${JSON.stringify(f.arch || "")}`);
+  if (f.action === "add") {
+    const args = ["add", f.edition, "-host", f.host, "-arch", f.arch];
+    if (f.image || f.sums) {
+      if (!/^(https?:\/\/\S+|~\/Downloads\/\S+)$/.test(f.image || "")) {
+        throw new Error("add -image must be an https URL or ~/Downloads/<file>");
+      }
+      if (!/^(https?:\/\/\S+|sha256:[0-9a-fA-F]{64}|none)$/.test(f.sums || "")) {
+        throw new Error("add -sums must be a sums URL, sha256:HEX, or none");
+      }
+      args.push("-image", f.image, "-sums", f.sums);
+    }
+    return args;
+  }
+  const args = ["delete", f.edition, "-host", f.host, "-arch", f.arch];
+  if (f.purge) args.push("-purge");
+  return args;
+}
+
 /** Read one base's `info` file into {field: value}. Missing file -> {}. */
 function infoFields(dir) {
   const fields = {};
@@ -527,6 +679,51 @@ function createServer() {
           const r = json({ error: String((e && e.message) || e) }, 400);
           res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
         }
+      } else if (url.pathname === "/api/plan") {
+        const plan = planFull();
+        const r = plan ? json({ plan }) : json({ error: "can't read plan.yaml in " + labConfigDir() });
+        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+      } else if (url.pathname === "/api/plan-preview") {
+        const body = await checkAction(req, res);
+        if (!body) return;
+        try {
+          const args = buildPlanArgs(body);
+          const r = json({ command: "wgh-lab " + args.join(" ") });
+          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+        } catch (e) {
+          const r = json({ error: String((e && e.message) || e) }, 400);
+          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+        }
+      } else if (url.pathname === "/api/plan-start") {
+        const body = await checkAction(req, res);
+        if (!body) return;
+        let args;
+        try {
+          args = buildPlanArgs(body);
+        } catch (e) {
+          const r = json({ error: String((e && e.message) || e) }, 400);
+          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+          return;
+        }
+        const display = "wgh-lab " + args.join(" ");
+        let child;
+        try {
+          child = spawnChild(args);
+        } catch (e) {
+          const r = json({ error: "can't start: " + String((e && e.message) || e) }, 500);
+          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+          return;
+        }
+        try {
+          startRun(display, child);
+        } catch (e) {
+          try { child.kill("SIGKILL"); } catch { /* already gone */ }
+          const r = json({ error: String((e && e.message) || e) }, e.code === 409 ? 409 : 500);
+          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+          return;
+        }
+        const r = json({ started: display });
+        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
       } else if (url.pathname === "/api/token") {
       // Same-origin pages fetch this once and POST it back with every
       // action. Another site can't read it (no CORS), so it can't act.
@@ -689,7 +886,7 @@ if (require.main === module) {
 
 module.exports = {
   createServer, closeDbs, humanSize, buildArgs, previewArgs, parseLabList, inventory, treeLanes,
-  series, builds, runs, CMD_MAP, stopRun, startRun, runningState, matchOnly,
+  series, builds, runs, CMD_MAP, stopRun, startRun, runningState, matchOnly, planFull, buildPlanArgs,
   getToken: () => token,
   setSpawnChild: (fn) => { spawnChild = fn; },
 };
