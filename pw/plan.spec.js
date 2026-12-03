@@ -60,7 +60,7 @@ function note(ok, name, detail) {
 
     // Settings tab shows gateway and packages, read-only.
     await page.click(".tabbar button:nth-child(2)");
-    await page.waitForSelector(".content table", { timeout: 15000 });
+    await page.waitForFunction(() => /Gateway/.test(document.querySelector(".content").textContent), null, { timeout: 15000 });
     const settingsText = await page.evaluate(() => document.querySelector(".content").textContent);
     note(/gw-1\.example\.com/.test(settingsText) && /example\.com\/client/.test(settingsText), "settings are visible", "gateway + packages");
 

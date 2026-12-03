@@ -99,6 +99,33 @@ function startRun(display, child) {
   return r;
 }
 
+/**
+ * Spawn already-allowlisted args as the single running change. The
+ * token check and the arg build happen in the caller; this owns the
+ * spawn-or-refuse tail every start endpoint shares.
+ */
+function startFromArgs(res, args) {
+  const display = "wgh-lab " + args.join(" ");
+  let child;
+  try {
+    child = spawnChild(args);
+  } catch (e) {
+    const r = json({ error: "can't start: " + String((e && e.message) || e) }, 500);
+    res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+    return;
+  }
+  try {
+    startRun(display, child);
+  } catch (e) {
+    try { child.kill("SIGKILL"); } catch { /* already gone */ }
+    const r = json({ error: String((e && e.message) || e) }, e.code === 409 ? 409 : 500);
+    res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+    return;
+  }
+  const r = json({ started: display });
+  res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+}
+
 /** Escape text for embedding in HTML. */
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -427,6 +454,184 @@ function planFull() {
 const EDITION_RE = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 
 /**
+ * Where the lab pins its media (`sources.yaml` next to the plan).
+ * Only -cloud editions are pinned; anything else an edition builds
+ * from is hardcoded in its base script and out of scope here.
+ */
+const sourcesPath = () => path.join(labConfigDir(), "sources.yaml");
+
+/**
+ * Every pinned image as {edition, arch, image, sums}. Lenient on
+ * purpose: a malformed row is skipped, never a 500 — the lab stays
+ * the strict one (`loadSources` refuses to run on it). Null when the
+ * file can't be read.
+ */
+function sourcesPins() {
+  let text;
+  try {
+    text = fs.readFileSync(sourcesPath(), "utf8");
+  } catch {
+    return null;
+  }
+  const out = [];
+  let top = "";
+  let cur = null;
+  for (const line of text.split("\n")) {
+    if (!line.trim() || line.trimStart().startsWith("#")) continue;
+    const indent = line.match(/^ */)[0].length;
+    const t = line.trim();
+    if (indent === 0) {
+      top = t.endsWith(":") ? t.slice(0, -1) : "";
+      cur = null;
+      continue;
+    }
+    if (top !== "cloud") continue;
+    if (indent === 2 && t.endsWith(":")) {
+      if (cur && cur.arch) out.push(cur);
+      cur = { edition: t.slice(0, -1), arch: "", image: "", sums: "" };
+      continue;
+    }
+    if (indent === 4 && t.endsWith(":") && cur) {
+      if (cur.arch) out.push(cur);
+      cur = { edition: cur.edition, arch: t.slice(0, -1), image: "", sums: "" };
+      continue;
+    }
+    if (indent === 6 && cur && cur.arch) {
+      const m = t.match(/^(image|sums):\s*(.*)$/);
+      if (m) cur[m[1]] = m[2].replace(/^['"]|['"]$/g, "");
+      continue;
+    }
+  }
+  if (cur && cur.arch) out.push(cur);
+  return out.filter((p) => p.image || p.sums);
+}
+
+/**
+ * Pins joined against what's actually on disk: cache files under
+ * the iso cache for http(s) pins, the hand-fetched file itself for
+ * ~/Downloads pins. usedBy names the plan lanes building the
+ * edition, so an unused pin stands out. Null when sources.yaml
+ * can't be read.
+ */
+function imagesFull() {
+  const pins = sourcesPins();
+  if (!pins) return null;
+  const use = {};
+  try {
+    const p = planFull();
+    if (p) for (const l of p.lanes) for (const e of l.editions) (use[e.edition] = use[e.edition] || []).push(l.lane);
+  } catch {
+    /* plan problems must not break the images view */
+  }
+  return pins.map((pin) => {
+    const { file, inCache } = pinFile(pin);
+    let size = -1;
+    if (file) {
+      try {
+        size = fs.statSync(file).size;
+      } catch {
+        /* missing */
+      }
+    }
+    return { ...pin, file, inCache, cached: size >= 0, size, usedBy: use[pin.edition] || [] };
+  });
+}
+
+/** Find one pin by edition and arch, or null. */
+function findPin(edition, arch) {
+  const pins = sourcesPins();
+  if (!pins) return null;
+  return pins.find((p) => p.edition === edition && p.arch === arch) || null;
+}
+
+/** The cache file a pin maps to, with whether it's inside the cache
+  (purge only touches the cache — never a hand-fetched file). */
+function pinFile(pin) {
+  const cacheBase = path.resolve(path.join(vmRoot(), "iso", "cloud"));
+  let file = null;
+  let inCache = false;
+  if (/^https?:\/\//.test(pin.image || "")) {
+    const base = (pin.image.split("/").pop() || "").split("?")[0];
+    if (base && !base.includes("..")) {
+      file = path.join(cacheBase, base);
+      inCache = true;
+    }
+  } else if ((pin.image || "").startsWith("~/")) {
+    file = path.join(process.env.HOME || "", pin.image.slice(2));
+  }
+  if (file && path.resolve(file) !== file) file = null;
+  return { file, inCache, cacheBase };
+}
+
+/**
+ * Hash a cached image and compare it against a sha256: pin. URL
+ * CHECKSUM pins are reported, not decided: fetching the
+ * distribution's sums file is the lab's job at build time, and a
+ * page-side fetch would be a second implementation of it. `none`
+ * pins have nothing to check against.
+ */
+async function verifyImage(f) {
+  const pin = findPin(f.edition, f.arch);
+  if (!pin) return json({ error: `no pin for ${f.edition || "?"} ${f.arch || "?"}` }, 404);
+  const { file } = pinFile(pin);
+  if (!file) return json({ error: `no file maps to the ${pin.edition} ${pin.arch} pin` }, 400);
+  let size = -1;
+  try {
+    size = fs.statSync(file).size;
+  } catch {
+    return json({ error: `${file} is not on disk` }, 400);
+  }
+  const hash = require("node:crypto").createHash("sha256");
+  await new Promise((resolve, reject) => {
+    fs.createReadStream(file).on("data", (c) => hash.update(c)).on("end", resolve).on("error", reject);
+  });
+  const sha256 = hash.digest("hex");
+  const m = /^(sha256:)([0-9a-fA-F]{64})$/.exec(pin.sums || "");
+  if (m) {
+    const match = sha256 === m[2].toLowerCase();
+    return json({ file, size, sha256, pin: pin.sums, match });
+  }
+  return json({ file, size, sha256, pin: pin.sums, match: null, note: "URL and none pins are reported, not decided" });
+}
+
+/**
+ * Delete a cached image file. Only files inside the iso cache go:
+ * hand-fetched ~/Downloads files are the user's, not the lab's.
+ */
+function purgeImage(f) {
+  const pin = findPin(f.edition, f.arch);
+  if (!pin) return json({ error: `no pin for ${f.edition || "?"} ${f.arch || "?"}` }, 404);
+  const { file, inCache, cacheBase } = pinFile(pin);
+  if (!file || !inCache || !path.resolve(file).startsWith(cacheBase + path.sep)) {
+    return json({ error: "purge only removes files inside the iso cache" }, 400);
+  }
+  let size = -1;
+  try {
+    size = fs.statSync(file).size;
+  } catch {
+    return json({ error: `${file} is not on disk` }, 400);
+  }
+  try {
+    fs.unlinkSync(file);
+  } catch (e) {
+    return json({ error: "can't purge: " + String((e && e.message) || e) }, 500);
+  }
+  return json({ purged: file, bytes: size });
+}
+
+/**
+ * Build the child command for an Images form. Only `media -from`
+ * runs a child (it copies a builder host's cache here and can take a
+ * while, so it joins the single-writer queue); verify and purge are
+ * answered in-process below.
+ */
+function buildImagesArgs(f) {
+  if (f.action !== "fetch") throw new Error(`unknown images action ${JSON.stringify(f.action || "")}; want fetch`);
+  if (!LANES[f.host]) throw new Error(`unknown host ${JSON.stringify(f.host || "")}; want one of ${Object.keys(LANES).join(", ")}`);
+  return ["media", "-from", f.host];
+}
+
+/**
  * Build the child command for a Plan form: [wgh-lab-cmd, ...flags].
  * Shape is allowlisted like buildArgs; the lab validates semantics
  * (unknown base script, already a member, unpinned cloud image) and
@@ -705,25 +910,44 @@ function createServer() {
           res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
           return;
         }
-        const display = "wgh-lab " + args.join(" ");
-        let child;
-        try {
-          child = spawnChild(args);
-        } catch (e) {
-          const r = json({ error: "can't start: " + String((e && e.message) || e) }, 500);
-          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
-          return;
-        }
-        try {
-          startRun(display, child);
-        } catch (e) {
-          try { child.kill("SIGKILL"); } catch { /* already gone */ }
-          const r = json({ error: String((e && e.message) || e) }, e.code === 409 ? 409 : 500);
-          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
-          return;
-        }
-        const r = json({ started: display });
+        startFromArgs(res, args);
+      } else if (url.pathname === "/api/images") {
+        const images = imagesFull();
+        const r = images ? json({ images }) : json({ error: "can't read sources.yaml in " + labConfigDir() });
         res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+      } else if (url.pathname === "/api/images/verify") {
+        const body = await checkAction(req, res);
+        if (!body) return;
+        const r = await verifyImage(body);
+        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+      } else if (url.pathname === "/api/images/purge") {
+        const body = await checkAction(req, res);
+        if (!body) return;
+        const r = purgeImage(body);
+        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+      } else if (url.pathname === "/api/images/fetch-preview") {
+        const body = await checkAction(req, res);
+        if (!body) return;
+        try {
+          const args = buildImagesArgs(body);
+          const r = json({ command: "wgh-lab " + args.join(" ") });
+          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+        } catch (e) {
+          const r = json({ error: String((e && e.message) || e) }, 400);
+          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+        }
+      } else if (url.pathname === "/api/images/fetch-start") {
+        const body = await checkAction(req, res);
+        if (!body) return;
+        let args;
+        try {
+          args = buildImagesArgs(body);
+        } catch (e) {
+          const r = json({ error: String((e && e.message) || e) }, 400);
+          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+          return;
+        }
+        startFromArgs(res, args);
       } else if (url.pathname === "/api/token") {
       // Same-origin pages fetch this once and POST it back with every
       // action. Another site can't read it (no CORS), so it can't act.
@@ -744,25 +968,7 @@ function createServer() {
         res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
         return;
       }
-      const display = "wgh-lab " + args.join(" ");
-      let child;
-      try {
-        child = spawnChild(args);
-      } catch (e) {
-        const r = json({ error: "can't start: " + String((e && e.message) || e) }, 500);
-        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
-        return;
-      }
-      try {
-        startRun(display, child);
-      } catch (e) {
-        try { child.kill("SIGKILL"); } catch { /* already gone */ }
-        const r = json({ error: String((e && e.message) || e) }, e.code === 409 ? 409 : 500);
-        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
-        return;
-      }
-      const r = json({ started: display });
-      res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+      startFromArgs(res, args);
     } else if (url.pathname === "/api/stop") {
       const body = await checkAction(req, res);
       if (!body) return;
@@ -887,6 +1093,7 @@ if (require.main === module) {
 module.exports = {
   createServer, closeDbs, humanSize, buildArgs, previewArgs, parseLabList, inventory, treeLanes,
   series, builds, runs, CMD_MAP, stopRun, startRun, runningState, matchOnly, planFull, buildPlanArgs,
+  sourcesPins, imagesFull, buildImagesArgs, verifyImage, purgeImage,
   getToken: () => token,
   setSpawnChild: (fn) => { spawnChild = fn; },
 };
