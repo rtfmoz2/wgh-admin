@@ -455,12 +455,12 @@ test("verifyImage decides sha256 pins and reports the rest", async () => {
   assert.equal(JSON.parse(r.body).match, true);
   r = await S.verifyImage({ edition: "nope", arch: "arm64" });
   assert.equal(r.code, 404);
-  writeSources(path.join(fx.root, "config"), SOURCES);
+  writeSources(path.join(fx.root, "config"), SOURCES.replace("https://example.com/CHECKSUM", "http://127.0.0.1:9/unreachable"));
   r = await S.verifyImage({ edition: "ed-cloud", arch: "arm64" });
   assert.equal(r.code, 200);
   const body = JSON.parse(r.body);
   assert.equal(body.match, null);
-  assert.match(body.note, /reported, not decided/);
+  assert.match(body.note, /reported, not decided: couldn't fetch/);
   S.closeDbs();
 });
 
@@ -633,5 +633,95 @@ test("plan settings drop trailing comments", () => {
   assert.equal(p.settings.packages, "https://example.com/client/");
   assert.equal(p.settings.gateway.host, "gw-1.example.com");
   assert.equal(p.lanes.find((l) => l.lane === "hv1").settings.max, "9");
+  S.closeDbs();
+});
+
+test("buildFetchFile builds a curl download for uncached http pins", () => {
+  const fx = fixtureLab();
+  fs.mkdirSync(path.join(fx.root, "config"), { recursive: true });
+  process.env.WGH_LAB_CONFIG = path.join(fx.root, "config");
+  fs.writeFileSync(path.join(fx.root, "config", "sources.yaml"), [
+    "cloud:",
+    "  ed-a:",
+    "    arm64:",
+    "      image: 'https://example.com/ed-a-arm64.qcow2'",
+    "      sums: 'https://example.com/CHECKSUM'",
+    "  ed-hand:",
+    "    arm64:",
+    "      image: '~/Downloads/ed-hand-dvd.iso'",
+    "      sums: 'none'",
+    "",
+  ].join("\n"));
+  process.env.RESULTS_DB = fx.dbFile;
+  process.env.WGH_VMS = fx.vms;
+  S.closeDbs();
+  const job = S.buildFetchFile({ edition: "ed-a", arch: "arm64" });
+  assert.equal(job.display, "fetch ed-a-arm64.qcow2");
+  assert.deepEqual(job.cmd.slice(0, 6), ["curl", "-fsSL", "--retry", "5", "-C", "-"]);
+  assert.ok(job.cmd.includes("https://example.com/ed-a-arm64.qcow2"));
+  assert.ok(job.file.endsWith("iso/cloud/ed-a-arm64.qcow2"));
+  assert.equal(job.part, job.file + ".part");
+  assert.throws(() => S.buildFetchFile({ edition: "nope", arch: "arm64" }), /no pin/);
+  assert.throws(() => S.buildFetchFile({ edition: "ed-hand", arch: "arm64" }), /hand-fetched/);
+  fs.mkdirSync(path.join(fx.vms, "iso", "cloud"), { recursive: true });
+  fs.writeFileSync(path.join(fx.vms, "iso", "cloud", "ed-a-arm64.qcow2"), "x");
+  assert.throws(() => S.buildFetchFile({ edition: "ed-a", arch: "arm64" }), /already cached/);
+  S.closeDbs();
+});
+
+test("fetch-file endpoints preview and refuse", async (t) => {
+  const { base, token } = await runnerServer(t);
+  fs.mkdirSync(process.env.WGH_LAB_CONFIG, { recursive: true });
+  fs.writeFileSync(path.join(process.env.WGH_LAB_CONFIG, "sources.yaml"), [
+    "cloud:", "  ed-a:", "    arm64:", "      image: 'https://example.com/ed-a-arm64.qcow2'", "      sums: 'https://example.com/CHECKSUM'", "",
+  ].join("\n"));
+  let r = await post(base, "/api/images/fetch-file-preview", { edition: "ed-a", arch: "arm64", token });
+  assert.equal(r.status, 200);
+  assert.match((await r.json()).command, /curl .*ed-a-arm64\.qcow2/);
+  r = await post(base, "/api/images/fetch-file-preview", { edition: "nope", arch: "arm64", token });
+  assert.equal(r.status, 400);
+  r = await post(base, "/api/images/fetch-file-start", { edition: "ed-a", arch: "arm64" });
+  assert.equal(r.status, 403);
+});
+
+test("matchSums reads GNU, BSD, and lone-hash sums", () => {
+  const hex64 = "ab".repeat(32);
+  const hex128 = "cd".repeat(64);
+  assert.deepEqual(S.matchSums(`${hex64}  ed-a-arm64.qcow2\n`, "ed-a-arm64.qcow2"), { algo: "sha256", hex: hex64 });
+  assert.deepEqual(S.matchSums(`${hex64} *ed-a-arm64.qcow2\n`, "ed-a-arm64.qcow2"), { algo: "sha256", hex: hex64 });
+  assert.deepEqual(S.matchSums(`SHA256 (ed-a-arm64.qcow2) = ${hex64}\n`, "ed-a-arm64.qcow2"), { algo: "sha256", hex: hex64 });
+  assert.deepEqual(S.matchSums(`SHA512 (ed-a-arm64.qcow2) = ${hex128}\n`, "ed-a-arm64.qcow2"), { algo: "sha512", hex: hex128 });
+  assert.deepEqual(S.matchSums(`${hex64}\n`, "anything"), { algo: "sha256", hex: hex64 });
+  assert.deepEqual(S.matchSums(`${hex64}  other.img\n`, "ed-a-arm64.qcow2"), null);
+  assert.deepEqual(S.matchSums("", "ed-a-arm64.qcow2"), null);
+});
+
+test("verifyImage decides URL pins against the CHECKSUM file", async (t) => {
+  const fx = fixtureLab();
+  fs.mkdirSync(path.join(fx.root, "config"), { recursive: true });
+  const crypto = require("node:crypto");
+  const digest = crypto.createHash("sha256").update("fake-image-bytes").digest("hex");
+  const http = require("node:http");
+  const sums = `SHA256 (ed-x.qcow2) = WRONGHEX\n${digest}  ed-x.qcow2\n`;
+  const srv = http.createServer((req, res) => res.end(sums));
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve) => srv.close(resolve)));
+  const port = srv.address().port;
+  fs.writeFileSync(path.join(fx.root, "config", "sources.yaml"), [
+    "cloud:", "  ed-x:", "    arm64:",
+    "      image: 'https://example.com/ed-x.qcow2'",
+    `      sums: 'http://127.0.0.1:${port}/CHECKSUM'`, "",
+  ].join("\n"));
+  const iso = path.join(fx.vms, "iso", "cloud");
+  fs.mkdirSync(iso, { recursive: true });
+  fs.writeFileSync(path.join(iso, "ed-x.qcow2"), "fake-image-bytes");
+  process.env.RESULTS_DB = fx.dbFile;
+  process.env.WGH_VMS = fx.vms;
+  S.closeDbs();
+  const r = await S.verifyImage({ edition: "ed-x", arch: "arm64" });
+  assert.equal(r.code, 200);
+  const body = JSON.parse(r.body);
+  assert.equal(body.match, true);
+  assert.match(body.note, /distribution's CHECKSUM/);
   S.closeDbs();
 });

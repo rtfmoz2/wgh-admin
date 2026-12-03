@@ -1,7 +1,6 @@
 :root {
   color-scheme: dark;
   --bg: #14161a;
-  --bg-image: url(/assets/draft.jpg);
   --fg: #e8eaed;
   --panel: #1d2026;
   --header-bg: #0d0f12;
@@ -23,7 +22,6 @@
 :root[data-theme="light"] {
   color-scheme: light;
   --bg: #f2f3f5;
-  --bg-image: none;
   --fg: #1c1f24;
   --panel: #ffffff;
   --header-bg: #dfe4ea;
@@ -42,7 +40,7 @@
 }
 body {
   margin: 0;
-  background: var(--bg) var(--bg-image) center/cover;
+  background: var(--bg);
   color: var(--fg);
 }
 .top {

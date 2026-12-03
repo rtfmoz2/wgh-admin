@@ -24,10 +24,12 @@ naming what's under way.
 | `/api/preview?command=&only=&…` | Allowlisted `-dry-run` preview of a test/build command, or a 400 refusal with why |
 | `POST /api/plan-preview` | Show the exact `wgh-lab add`/`delete` command for a plan form, or a 400 refusal |
 | `POST /api/plan-start` | Run that plan change as the single writer |
-| `POST /api/images/verify` | Hash a cached image: `{file, size, sha256, match}` for `sha256:` pins; URL and `none` pins are reported, not decided |
+| `POST /api/images/verify` | Hash a cached image and compare: `sha256:` pins decide directly; URL pins are checked against the downloaded CHECKSUM file (Fedora's signature is not re-checked — the build does that); `none` pins are reported, not decided |
 | `POST /api/images/purge` | Delete a cached image (iso cache only — hand-fetched files are refused) |
 | `POST /api/images/fetch-preview` | Show the exact `wgh-lab media -from HOST` command |
 | `POST /api/images/fetch-start` | Copy a builder host's media cache here as the single writer |
+| `POST /api/images/fetch-file-preview` | Show the exact `curl` download for one uncached pin |
+| `POST /api/images/fetch-file-start` | Download just that pin into the cache as the single writer (resumes partials; renames into place on success) |
 | `POST /api/clean-preview` | Show the exact `wgh-lab clean` command (clean has no dry run) |
 | `POST /api/clean-start` | Destroy kept/killed-run machines as the single writer |
 | `/events` | Server-sent tick every 2 s: `{"t","c" (rows),"m" (max id)}` plus the running command |

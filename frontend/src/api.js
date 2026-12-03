@@ -12,6 +12,14 @@ export const TABS = {
   clones: ["machines", "launch", "runs"],
 };
 
+export function urlHost(u) {
+  try {
+    return new URL(u).hostname;
+  } catch {
+    return u;
+  }
+}
+
 export function fmtSize(bytes) {
   if (bytes == null || bytes < 0) return "—";
   if (bytes < 1024) return bytes + " B";
