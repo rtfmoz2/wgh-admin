@@ -12,6 +12,19 @@
   let imagesMsg = null;
   let fetchHost = "hv1";
   let fetchPreview = null;
+  let inv = [];
+  let invOnly = "";
+  let invErr = "";
+  let series = [];
+  let seriesErr = "";
+  let builds = [];
+  let shownBuilds = [];
+  let buildsErr = "";
+  let buildOnly = "";
+  let buildForce = false;
+  let buildDebug = false;
+  let buildPreview = null;
+  let buildMsg = null;
   let pill = "idle";
   let running = null;
 
@@ -22,15 +35,15 @@
   let planMsg = null;
 
   const tabs = () => TABS[stage] || [];
-  const planCount = () => plan ? plan.lanes.reduce((n, l) => n + l.editions.length, 0) : "";
+  let planN = "";
 
   async function loadStage() {
     if (stage === "plan") {
       planErr = "";
       try {
         const d = await get("/api/plan");
-        if (d.error) { plan = null; planErr = d.error; }
-        else plan = d.plan;
+        if (d.error) { plan = null; planN = ""; planErr = d.error; }
+        else { plan = d.plan; planN = plan.lanes.reduce((n, l) => n + l.editions.length, 0); }
       } catch (e) { plan = null; planErr = String(e.message || e); }
     }
     if (stage === "images" && tab === "pins") {
@@ -41,10 +54,52 @@
         else images = d.images;
       } catch (e) { images = null; imagesErr = String(e.message || e); }
     }
+    if (stage === "bases") {
+      invErr = "";
+      try {
+        const d = await get("/api/inventory" + (invOnly ? "?only=" + encodeURIComponent(invOnly) : ""));
+        inv = d.inventory;
+      } catch (e) { inv = []; invErr = String(e.message || e); }
+      if (tab === "results") {
+        seriesErr = "";
+        series = [];
+        try {
+          const q = new URLSearchParams({ kind: "", host: item[0] || "", edition: item[1] || "" });
+          series = (await get(`/api/series?${q}`)).series;
+        } catch (e) { seriesErr = String(e.message || e); }
+      }
+      if (tab === "builds") {
+        buildsErr = "";
+        builds = [];
+        shownBuilds = [];
+        try {
+          builds = (await get("/api/builds")).builds;
+          // Plain state, not a filter function in the template: Svelte 5
+          // does not refresh a function call inside {#each}.
+          shownBuilds = item.length === 2
+            ? builds.filter((b) => b.host === item[0] && b.edition === item[1])
+            : builds;
+        } catch (e) { buildsErr = String(e.message || e); }
+      }
+    }
   }
 
-  function pickedImage(edition, arch) {
-    return item.length === 2 && item[0] === edition && item[1] === arch;
+  function selectBase(lane, edition) {
+    buildOnly = lane === "mac" ? edition : lane + "/" + edition;
+    show("bases", "results", [lane, edition]);
+  }
+
+  async function doBuildPreview() {
+    buildMsg = null;
+    const r = await fetch(`/api/preview?command=build&only=${encodeURIComponent(buildOnly)}${buildForce ? "&force=1" : ""}${buildDebug ? "&debug=1" : ""}`);
+    buildPreview = await r.json();
+  }
+
+  async function doBuildStart() {
+    buildMsg = null;
+    const r = await postAction("/api/start", { command: "build", only: buildOnly, force: buildForce, debug: buildDebug });
+    buildMsg = r.started ? "started " + r.started : r.error;
+    if (r.started) buildPreview = null;
   }
 
   async function doVerify(edition, arch) {
@@ -103,10 +158,6 @@
   }
   mount();
 
-  function picked(lane, edition) {
-    return item.length === 2 && item[0] === lane && item[1] === edition;
-  }
-
   function startDelete(lane, edition) {
     delLane = lane;
     delEdition = edition;
@@ -133,16 +184,13 @@
     }
   }
 
-  function laneByName(name) {
-    return (plan?.lanes || []).find((l) => l.lane === name);
-  }
 </script>
 
 <header class="top"><span class="logo">wgh-admin</span><span class="sp"></span><span class:pill={true} class:live={pill !== "idle"}>{pill}</span></header>
 <div class="main">
   <ul class="stages">
     {#each STAGES as s (s)}
-      <li><a class:on={stage === s} on:click={() => show(s, (TABS[s] || [])[0])}><span>{s[0].toUpperCase() + s.slice(1)}</span><span class="n">{s === "plan" ? planCount() : s === "images" && images ? images.length : ""}</span></a></li>
+      <li><a class:on={stage === s} on:click={() => show(s, (TABS[s] || [])[0])}><span>{s[0].toUpperCase() + s.slice(1)}</span><span class="n">{s === "plan" ? planN : s === "images" && images ? images.length : s === "bases" && inv.length ? inv.length : ""}</span></a></li>
     {/each}
   </ul>
   <div class="content">
@@ -156,7 +204,7 @@
           {#each plan.lanes as l (l.lane)}
             <h3>{l.lane} <span class="future">{l.os} · {l.arch} · {l.driver} · {l.editions.length} editions</span></h3>
             <table><thead><tr><th>Edition</th><th>Built</th><th>State</th><th></th></tr></thead>
-            <tbody>{#each l.editions as e (e.edition)}<tr class:picked={picked(l.lane, e.edition)}><td>{e.edition}</td><td>{e.built ? "yes" : "no"}</td><td class:missing={!e.built}>{e.state}</td><td><button type="button" on:click={() => show("plan", "members", [l.lane, e.edition])}>select</button> <button type="button" on:click={() => startDelete(l.lane, e.edition)}>delete…</button></td></tr>{/each}</tbody></table>
+            <tbody>{#each l.editions as e (e.edition)}<tr class:picked={item.length === 2 && item[0] === l.lane && item[1] === e.edition}><td>{e.edition}</td><td>{e.built ? "yes" : "no"}</td><td class:missing={!e.built}>{e.state}</td><td><button type="button" on:click={() => show("plan", "members", [l.lane, e.edition])}>select</button> <button type="button" on:click={() => startDelete(l.lane, e.edition)}>delete…</button></td></tr>{/each}</tbody></table>
           {/each}
           {#if plan.orphans.length}
             <h3>Orphans <span class="future">built, not in the plan</span></h3>
@@ -164,7 +212,7 @@
             <tbody>{#each plan.orphans as o (o.lane + "/" + o.edition)}<tr><td>{o.lane}</td><td>{o.edition}</td><td>{o.state}</td></tr>{/each}</tbody></table>
           {/if}
           {#if item.length === 2}
-            {@const l = laneByName(item[0])}
+            {@const l = (plan?.lanes || []).find((x) => x.lane === item[0])}
             {@const e = l?.editions.find((x) => x.edition === item[1])}
             {#if e}<p>Selected: <strong>{item[0]}/{e.edition}</strong> — built {e.built ? "yes" : "no"}, state {e.state}.</p>{/if}
           {/if}
@@ -198,12 +246,12 @@
           <button class="action" type="button" on:click={() => doStart({ action: "add", edition: addEdition, host: addHost, arch: addArch, image: addImage, sums: addSums })}>Start</button>
         </form>
         <h3>Delete an edition from a lane</h3>
-        <form class="filters" on:submit|preventDefault={() => doPreview({ action: "delete", edition: delEdition, host: delLane, arch: (laneByName(delLane) || {}).arch || "arm64", purge: delPurge })}>
+        <form class="filters" on:submit|preventDefault={() => doPreview({ action: "delete", edition: delEdition, host: delLane, arch: (((plan?.lanes || []).find((x) => x.lane === delLane) || {}).arch || "arm64"), purge: delPurge })}>
           <label>Edition <input size="18" bind:value={delEdition} /></label>
           <label>Lane <select bind:value={delLane}><option value="">—</option><option>mac</option><option>hv1</option><option>pc</option></select></label>
           <label><input type="checkbox" bind:checked={delPurge} /> -purge (remove the built base too)</label>
           <button class="action" type="submit">Preview</button>
-          <button class="action" type="button" on:click={() => doStart({ action: "delete", edition: delEdition, host: delLane, arch: (laneByName(delLane) || {}).arch || "arm64", purge: delPurge })}>Start</button>
+          <button class="action" type="button" on:click={() => doStart({ action: "delete", edition: delEdition, host: delLane, arch: (((plan?.lanes || []).find((x) => x.lane === delLane) || {}).arch || "arm64"), purge: delPurge })}>Start</button>
         </form>
         {#if preview}{#if preview.error}<p class="refused">{preview.error}</p>{:else}<h3>Preview</h3><pre class="command">{preview.command}</pre>{/if}{/if}
         {#if planMsg}<p>{planMsg}</p>{/if}
@@ -218,7 +266,7 @@
         {:else}
           <p>{images.filter((i) => i.cached).length} of {images.length} pins are on disk.</p>
           <table><thead><tr><th>Edition</th><th>Arch</th><th>Used by</th><th>Cached</th><th>Size</th><th></th></tr></thead>
-          <tbody>{#each images as i (i.edition + "/" + i.arch)}<tr class:picked={pickedImage(i.edition, i.arch)}><td>{i.edition}</td><td>{i.arch}</td><td>{i.usedBy.join(", ") || "—"}</td><td class:missing={!i.cached}>{i.cached ? "yes" : "no"}</td><td class="num">{i.cached ? fmtSize(i.size) : "—"}</td><td><button type="button" on:click={() => show("images", "pins", [i.edition, i.arch])}>select</button> <button type="button" on:click={() => doVerify(i.edition, i.arch)}>verify</button> {#if i.inCache && i.cached}<button type="button" on:click={() => doPurge(i.edition, i.arch)}>purge</button>{/if}</td></tr>{/each}</tbody></table>
+          <tbody>{#each images as i (i.edition + "/" + i.arch)}<tr class:picked={item.length === 2 && item[0] === i.edition && item[1] === i.arch}><td>{i.edition}</td><td>{i.arch}</td><td>{i.usedBy.join(", ") || "—"}</td><td class:missing={!i.cached}>{i.cached ? "yes" : "no"}</td><td class="num">{i.cached ? fmtSize(i.size) : "—"}</td><td><button type="button" on:click={() => show("images", "pins", [i.edition, i.arch])}>select</button> <button type="button" on:click={() => doVerify(i.edition, i.arch)}>verify</button> {#if i.inCache && i.cached}<button type="button" on:click={() => doPurge(i.edition, i.arch)}>purge</button>{/if}</td></tr>{/each}</tbody></table>
           {#if item.length === 2}
             {@const sel = (images || []).find((x) => x.edition === item[0] && x.arch === item[1])}
             {#if sel}<p>Selected: <strong>{sel.edition} {sel.arch}</strong> — {sel.image} · sums: {sel.sums} · {sel.inCache ? "cache file" : "hand-fetched file"}: {sel.file || "—"}</p>{/if}
@@ -235,6 +283,46 @@
         </form>
         {#if fetchPreview}{#if fetchPreview.error}<p class="refused">{fetchPreview.error}</p>{:else}<h3>Preview</h3><pre class="command">{fetchPreview.command}</pre>{/if}{/if}
         {#if imagesMsg}<p>{imagesMsg}</p>{/if}
+        {#if running}<p>Running: <strong>{running.display}</strong> — a second start will be refused until it ends.</p>{/if}
+      {/if}
+    {:else if stage === "bases"}
+      <h2>Bases</h2>
+      <div class="tabbar">{#each tabs() as t (t)}<button class:on={tab === t} on:click={() => show("bases", t, item)}>{t[0].toUpperCase() + t.slice(1)}</button>{/each}</div>
+      {#if tab === "inventory"}
+        {#if invErr}<p class="refused">{invErr}</p>
+        {:else}
+          <form class="filters" on:submit|preventDefault={loadStage}>
+            <label>Filter: <input size="24" bind:value={invOnly} on:input={loadStage} placeholder="alma server" /></label>
+          </form>
+          <p>{inv.filter((r) => r.state === "ready").length} of {inv.length} base images are ready.</p>
+          <table><thead><tr><th>Edition</th><th>Lane</th><th>OS</th><th>Arch</th><th>State</th><th>Made</th><th>Tested</th><th>Install</th><th>Size</th><th>PID</th><th></th></tr></thead>
+          <tbody>{#each inv as r (r.lane + "/" + r.edition)}<tr class:picked={item.length === 2 && item[0] === r.lane && item[1] === r.edition}><td>{r.edition}</td><td>{r.lane}</td><td>{r.os}</td><td>{r.arch}</td><td class:missing={r.state === "missing"}>{r.state}</td><td>{r.made}</td><td>{r.tested}</td><td>{r.install}</td><td class="num">{r.size}</td><td class="num">{r.pid || "-"}</td><td><button type="button" on:click={() => selectBase(r.lane, r.edition)}>select</button></td></tr>{/each}</tbody></table>
+        {/if}
+      {:else if tab === "results"}
+        <h3>{item.length === 2 ? `Results: ${item[0]}/${item[1]}` : "Results: everything"}</h3>
+        {#if seriesErr}<p class="refused">{seriesErr}</p>
+        {:else}
+          <table><thead><tr><th>Kind</th><th>Test</th><th>Host</th><th>Edition</th><th>Rows</th><th>Pass</th><th>Fail</th><th>Last</th></tr></thead>
+          <tbody>{#each series as s (s.kind + "/" + s.test + "/" + s.host + "/" + s.edition)}<tr><td>{s.kind}</td><td>{s.test}</td><td>{s.host}</td><td>{s.edition}</td><td class="num">{s.n}</td><td class="num">{s.passes}</td><td class="num">{s.fails}</td><td>{s.last_time}</td></tr>{/each}</tbody></table>
+        {/if}
+      {:else if tab === "builds"}
+        <h3>{item.length === 2 ? `Builds: ${item[0]}/${item[1]}` : "Builds: latest"}</h3>
+        {#if buildsErr}<p class="refused">{buildsErr}</p>
+        {:else}
+          <table><thead><tr><th>Host</th><th>Edition</th><th>Arch</th><th>Result</th><th>Made</th><th class="num">Secs</th><th>Time</th></tr></thead>
+          <tbody>{#each shownBuilds as b (b.host + "/" + b.edition + "/" + b.time)}<tr><td>{b.host}</td><td>{b.edition}</td><td>{b.arch}</td><td>{b.result}</td><td>{b.made}</td><td class="num">{b.seconds}</td><td>{b.time}</td></tr>{/each}</tbody></table>
+        {/if}
+      {:else if tab === "build"}
+        <h3>Build missing bases</h3>
+        <form class="filters" on:submit|preventDefault={doBuildPreview}>
+          <label>-only <input size="24" bind:value={buildOnly} placeholder="debian-13-*" /></label>
+          <label><input type="checkbox" bind:checked={buildForce} /> -force</label>
+          <label><input type="checkbox" bind:checked={buildDebug} /> -debug</label>
+          <button class="action" type="submit">Preview</button>
+          <button class="action" type="button" on:click={doBuildStart}>Start</button>
+        </form>
+        {#if buildPreview}{#if buildPreview.error}<p class="refused">{buildPreview.error}</p>{:else}<h3>Preview</h3><pre class="command">{buildPreview.command}</pre><pre>{(buildPreview.output || "").slice(0, 2000)}</pre>{/if}{/if}
+        {#if buildMsg}<p>{buildMsg}</p>{/if}
         {#if running}<p>Running: <strong>{running.display}</strong> — a second start will be refused until it ends.</p>{/if}
       {/if}
     {:else}
