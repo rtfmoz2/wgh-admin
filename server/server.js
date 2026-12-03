@@ -254,7 +254,7 @@ async function checkAction(req, res) {
 
 // ---------------------------------------------------------------------------
 // Base inventory: a native reimplementation of `wgh-lab list` from the
-// files the lab writes, so the Inventory tab needs no lab process:
+// files the lab writes, so the Bases stage needs no lab process:
 //
 //   <base>/info ......... `key: value` lines (edition, arch, made, checked,
 //                         install minutes, size bytes for remote bases)
@@ -345,6 +345,8 @@ function planFull() {
     return lanes[name] || null;
   };
   const settings = { gateway: {}, packages: "", upgrade_from: {} };
+  // Plan values carry trailing "# comment" notes; the page shows the value.
+  const clean = (v) => v.replace(/\s+#.*$/, "");
   let top = "";
   let host = "";
   let inBases = false;
@@ -358,7 +360,7 @@ function planFull() {
       top = m[1];
       host = "";
       inBases = false;
-      if (top === "packages" && m[2]) settings.packages = m[2];
+      if (top === "packages" && m[2]) settings.packages = clean(m[2]);
       continue;
     }
     if (top === "bases" && indent === 2 && t.startsWith("- ")) {
@@ -385,7 +387,7 @@ function planFull() {
         inBases = false;
         const m = t.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
         if (m) {
-          l.settings[m[1]] = m[2];
+          l.settings[m[1]] = clean(m[2]);
           if (m[1] === "arch" && m[2]) l.arch = m[2];
           if (m[1] === "driver" && m[2]) l.driver = m[2];
         }
@@ -395,12 +397,12 @@ function planFull() {
     }
     if (top === "gateway" && indent === 2) {
       const m = t.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
-      if (m) settings.gateway[m[1]] = m[2];
+      if (m) settings.gateway[m[1]] = clean(m[2]);
       continue;
     }
     if (top === "upgrade_from" && indent === 2) {
       const m = t.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
-      if (m) settings.upgrade_from[m[1]] = m[2];
+      if (m) settings.upgrade_from[m[1]] = clean(m[2]);
       continue;
     }
   }

@@ -1,23 +1,36 @@
 # API
 
 All endpoints are `GET` and read-only except where noted. Errors are
-`{"error": "..."}` with a 4xx/5xx status.
+`{"error": "..."}` with a 4xx/5xx status. Every `POST` carries the
+startup token (`{"token": ...}`); a wrong or missing token is a 403.
+Starts are single-writer: a second start while one runs is a 409
+naming what's under way.
 
 | Endpoint | What it answers |
 |---|---|
 | `/api/health` | `{"ok": true}` — for smoke checks |
-| `/api/tree` | Nav tree: `[{host, edition, n}]` per real base lane |
 | `/api/series?kind=&host=&edition=` | Test series table (top 20 by row count) |
 | `/api/builds` | Builds table (latest 20) |
-| `/api/inventory?only=` | Native `wgh-lab list`: every base the plan names (a plan entry with no folder on disk shows as `missing`, like the lab's own list) plus any orphaned folders, with state/made/tested/install/size/pid, narrowed by comma-separated groups (OR), each group space-separated keywords that must ALL match (`alma server` narrows `alma` to server builds; each keyword is a glob — `debian-13-*`, `hv1/*-cloud`, `?` for one char; a bare word matches anywhere, so `debian` finds every debian base) — the lab's own `list` has no `-only`, so this filter lives here |
+| `/api/inventory?only=` | Every base the plan names (a plan entry with no folder on disk shows as `missing`, like the lab's own list) plus any orphaned folders, with state/made/tested/install/size/pid, narrowed by comma-separated groups (OR), each group space-separated keywords that must ALL match (`alma server` narrows `alma` to server builds; each keyword is a glob — `debian-13-*`, `hv1/*-cloud`, `?` for one char; a bare word matches anywhere, so `debian` finds every debian base) — the lab's own `list` has no `-only`, so this filter lives here |
 | `/api/runs` | Recent runs (latest 10) |
-| `/api/lab` | Full `wgh-lab list` output (truncated at 40 lines) |
+| `/api/plan` | Lanes with their editions (each flagged built/missing from the inventory, orphans listed separately) plus the background settings (gateway, packages, upgrade_from, per-lane settings) |
+| `/api/images` | Every `sources.yaml` pin joined against the disk: edition/arch/image/sums plus cache path, cached yes/no, size, and which plan lanes use it |
+| `/api/templates` | What each lane clones from, per plan member: the base itself on `mac`, the platform template on `hv1`/`pc`, each with state and a needs-build flag from `bases -dry-run` |
+| `/api/clones` | What's alive: the running lab command, if any, plus bases a live lock pid holds |
 | `GET /api/token` | Startup CSRF token; the page fetches it once and posts it back with every action |
 | `GET /api/state` | The running command, if any: `{display, started}` or `{running: null}` |
-| `POST /api/start` | Start a command (token + allowlisted form). 409 names the run already under way |
+| `POST /api/start` | Start a test/build command (token + allowlisted form: command, only, keep, reboot, force, debug) |
 | `POST /api/stop` | Ask the run to finish; `{"force": true}` interrupts it instead |
-| `/api/preview?command=&only=&…` | Allowlisted `-dry-run` preview, or a 400 refusal with why |
-| `/events` | Server-sent tick every 2 s: `{"t","c" (rows),"m" (max id)}` |
+| `/api/preview?command=&only=&…` | Allowlisted `-dry-run` preview of a test/build command, or a 400 refusal with why |
+| `POST /api/plan-preview` | Show the exact `wgh-lab add`/`delete` command for a plan form, or a 400 refusal |
+| `POST /api/plan-start` | Run that plan change as the single writer |
+| `POST /api/images/verify` | Hash a cached image: `{file, size, sha256, match}` for `sha256:` pins; URL and `none` pins are reported, not decided |
+| `POST /api/images/purge` | Delete a cached image (iso cache only — hand-fetched files are refused) |
+| `POST /api/images/fetch-preview` | Show the exact `wgh-lab media -from HOST` command |
+| `POST /api/images/fetch-start` | Copy a builder host's media cache here as the single writer |
+| `POST /api/clean-preview` | Show the exact `wgh-lab clean` command (clean has no dry run) |
+| `POST /api/clean-start` | Destroy kept/killed-run machines as the single writer |
+| `/events` | Server-sent tick every 2 s: `{"t","c" (rows),"m" (max id)}` plus the running command |
 
 Everything else serves `frontend/dist` (the built Svelte app); unknown
 non-API paths fall back to a build hint when `dist/` is absent.

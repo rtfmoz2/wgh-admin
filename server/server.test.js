@@ -608,3 +608,30 @@ test("clones endpoints: list, clean preview, guarded start", async (t) => {
   r = await post(base, "/api/stop", { token, force: true });
   assert.equal(r.status, 200);
 });
+
+test("plan settings drop trailing comments", () => {
+  const fx = fixtureLab();
+  fs.mkdirSync(path.join(fx.root, "config"), { recursive: true });
+  fs.writeFileSync(path.join(fx.root, "config", "plan.yaml"), [
+    "packages: https://example.com/client/ # the packages",
+    "gateway:",
+    "  host: gw-1.example.com # the gateway",
+    "hosts:",
+    "  hv1:",
+    "    arch: x86_64",
+    "    max: 9 # test machines at once",
+    "    bases:",
+    "      - ed-b",
+    "bases:",
+    "  - ed-a",
+    "",
+  ].join("\n"));
+  process.env.RESULTS_DB = fx.dbFile;
+  process.env.WGH_VMS = fx.vms;
+  S.closeDbs();
+  const p = S.planFull();
+  assert.equal(p.settings.packages, "https://example.com/client/");
+  assert.equal(p.settings.gateway.host, "gw-1.example.com");
+  assert.equal(p.lanes.find((l) => l.lane === "hv1").settings.max, "9");
+  S.closeDbs();
+});
