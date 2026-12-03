@@ -498,7 +498,10 @@
 
 <h1 id="api">API<a class="headerlink" href="#api" title="Permanent link">&para;</a></h1>
 <p>All endpoints are <code>GET</code> and read-only except where noted. Errors are
-<code>{"error": "..."}</code> with a 4xx/5xx status.</p>
+<code>{"error": "..."}</code> with a 4xx/5xx status. Every <code>POST</code> carries the
+startup token (<code>{"token": ...}</code>); a wrong or missing token is a 403.
+Starts are single-writer: a second start while one runs is a 409
+naming what's under way.</p>
 <table>
 <thead>
 <tr>
@@ -512,10 +515,6 @@
 <td><code>{"ok": true}</code> — for smoke checks</td>
 </tr>
 <tr>
-<td><code>/api/tree</code></td>
-<td>Nav tree: <code>[{host, edition, n}]</code> per real base lane</td>
-</tr>
-<tr>
 <td><code>/api/series?kind=&amp;host=&amp;edition=</code></td>
 <td>Test series table (top 20 by row count)</td>
 </tr>
@@ -525,15 +524,27 @@
 </tr>
 <tr>
 <td><code>/api/inventory?only=</code></td>
-<td>Native <code>wgh-lab list</code>: every base with state/made/tested/install/size/pid, narrowed by comma-separated globs (<code>debian-13-*</code>, <code>hv1/*-cloud</code>, <code>?</code> for one char; a bare word matches anywhere, so <code>debian</code> finds every debian base) — the lab's own <code>list</code> has no <code>-only</code>, so this filter lives here</td>
+<td>Every base the plan names (a plan entry with no folder on disk shows as <code>missing</code>, like the lab's own list) plus any orphaned folders, with state/made/tested/install/size/pid, narrowed by comma-separated groups (OR), each group space-separated keywords that must ALL match (<code>alma server</code> narrows <code>alma</code> to server builds; each keyword is a glob — <code>debian-13-*</code>, <code>hv1/*-cloud</code>, <code>?</code> for one char; a bare word matches anywhere, so <code>debian</code> finds every debian base) — the lab's own <code>list</code> has no <code>-only</code>, so this filter lives here</td>
 </tr>
 <tr>
 <td><code>/api/runs</code></td>
 <td>Recent runs (latest 10)</td>
 </tr>
 <tr>
-<td><code>/api/lab</code></td>
-<td>Full <code>wgh-lab list</code> output (truncated at 40 lines)</td>
+<td><code>/api/plan</code></td>
+<td>Lanes with their editions (each flagged built/missing from the inventory, orphans listed separately) plus the background settings (gateway, packages, upgrade_from, per-lane settings)</td>
+</tr>
+<tr>
+<td><code>/api/images</code></td>
+<td>Every <code>sources.yaml</code> pin joined against the disk: edition/arch/image/sums plus cache path, cached yes/no, size, and which plan lanes use it</td>
+</tr>
+<tr>
+<td><code>/api/templates</code></td>
+<td>What each lane clones from, per plan member: the base itself on <code>mac</code>, the platform template on <code>hv1</code>/<code>pc</code>, each with state and a needs-build flag from <code>bases -dry-run</code></td>
+</tr>
+<tr>
+<td><code>/api/clones</code></td>
+<td>What's alive: the running lab command, if any, plus bases a live lock pid holds</td>
 </tr>
 <tr>
 <td><code>GET /api/token</code></td>
@@ -545,7 +556,7 @@
 </tr>
 <tr>
 <td><code>POST /api/start</code></td>
-<td>Start a command (token + allowlisted form). 409 names the run already under way</td>
+<td>Start a test/build command (token + allowlisted form: command, only, keep, reboot, force, debug)</td>
 </tr>
 <tr>
 <td><code>POST /api/stop</code></td>
@@ -553,11 +564,51 @@
 </tr>
 <tr>
 <td><code>/api/preview?command=&amp;only=&amp;…</code></td>
-<td>Allowlisted <code>-dry-run</code> preview, or a 400 refusal with why</td>
+<td>Allowlisted <code>-dry-run</code> preview of a test/build command, or a 400 refusal with why</td>
+</tr>
+<tr>
+<td><code>POST /api/plan-preview</code></td>
+<td>Show the exact <code>wgh-lab add</code>/<code>delete</code> command for a plan form, or a 400 refusal</td>
+</tr>
+<tr>
+<td><code>POST /api/plan-start</code></td>
+<td>Run that plan change as the single writer</td>
+</tr>
+<tr>
+<td><code>POST /api/images/verify</code></td>
+<td>Hash a cached image and compare: <code>sha256:</code> pins decide directly; URL pins are checked against the downloaded CHECKSUM file (Fedora's signature is not re-checked — the build does that); <code>none</code> pins are reported, not decided</td>
+</tr>
+<tr>
+<td><code>POST /api/images/purge</code></td>
+<td>Delete a cached image (iso cache only — hand-fetched files are refused)</td>
+</tr>
+<tr>
+<td><code>POST /api/images/fetch-preview</code></td>
+<td>Show the exact <code>wgh-lab media -from HOST</code> command</td>
+</tr>
+<tr>
+<td><code>POST /api/images/fetch-start</code></td>
+<td>Copy a builder host's media cache here as the single writer</td>
+</tr>
+<tr>
+<td><code>POST /api/images/fetch-file-preview</code></td>
+<td>Show the exact <code>curl</code> download for one uncached pin</td>
+</tr>
+<tr>
+<td><code>POST /api/images/fetch-file-start</code></td>
+<td>Download just that pin into the cache as the single writer (resumes partials; renames into place on success)</td>
+</tr>
+<tr>
+<td><code>POST /api/clean-preview</code></td>
+<td>Show the exact <code>wgh-lab clean</code> command (clean has no dry run)</td>
+</tr>
+<tr>
+<td><code>POST /api/clean-start</code></td>
+<td>Destroy kept/killed-run machines as the single writer</td>
 </tr>
 <tr>
 <td><code>/events</code></td>
-<td>Server-sent tick every 2 s: <code>{"t","c" (rows),"m" (max id)}</code></td>
+<td>Server-sent tick every 2 s: <code>{"t","c" (rows),"m" (max id)}</code> plus the running command</td>
 </tr>
 </tbody>
 </table>

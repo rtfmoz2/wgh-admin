@@ -508,22 +508,28 @@
 no ORM, no build step — the whole server reads top to bottom.</p>
 <p><strong>Data has two lanes:</strong></p>
 <ul>
-<li><em>Read path</em> (results, builds, inventory, tree, runs): straight from
-  the lab's files. <code>results.db</code> opens read-only; base info files,
-  <code>base.qcow2</code> sizes (or recorded <code>size bytes:</code> for remote bases) and
-  lock pids give the inventory; per-edition connect passes from the DB
-  give the Tested column. Nothing is cached — the database is
-  page-cached by the OS and every query is milliseconds.</li>
-<li><em>Control path</em> (preview, list): the <code>wgh-lab</code> binary as a child
-  process. The Run tab builds the exact command line the shell would
-  take, shows the <code>-dry-run</code> preview first, and only an allowlisted
-  set of commands can ever be started.</li>
+<li><em>Read path</em> (plan, images, bases, templates, clones, results,
+  builds, runs): straight from the lab's files. <code>results.db</code> opens
+  read-only; base info files, <code>base.qcow2</code> sizes (or recorded <code>size
+  bytes:</code> for remote bases) and lock pids give the inventory;
+  per-edition connect passes from the DB give the Tested column;
+  <code>plan.yaml</code> gives lanes and membership, <code>sources.yaml</code> the media
+  pins (joined against the iso cache), and <code>bases -dry-run</code> the
+  needs-build flags. Nothing is cached — the database is page-cached
+  by the OS and every query is milliseconds.</li>
+<li><em>Control path</em> (preview, start, stop, clean): the <code>wgh-lab</code> binary
+  as a child process. Every action shows its exact command line
+  first (or the dry-run output where the lab has one), and only an
+  allowlisted set of commands can ever be started, one at a time.</li>
 </ul>
-<p><strong>The tree shows lanes, not database rows.</strong> Early in the spikes the
-tree was built from distinct <code>host/edition</code> in the results table, and
-the lab's own Go-test rows (empty host/edition) invented a phantom
-<code>(local)</code> platform. The tree now comes from the native inventory scan
-(<code>treeLanes</code>), so navigation can only show bases that exist.</p>
+<p><strong>Navigation shows the pipeline, not database rows.</strong> Early in the
+spikes the tree was built from distinct <code>host/edition</code> in the results
+table, and the lab's own Go-test rows (empty host/edition) invented a
+phantom <code>(local)</code> platform. The rebuild (December, stages branches)
+replaced the tree with the lab's own pipeline — Plan, Images, Bases,
+Templates, Clones — each read from the source that owns it, so two
+views of the same artifact (a Mac base and its template row) are one
+query underneath and can't disagree.</p>
 <p><strong>Live updates</strong> are a 2-second server-sent tick carrying the row count
 (and max id). The page updates its pill from that; tables re-fetch only
 when the user acts. No WebSocket, no client state to desync.</p>
