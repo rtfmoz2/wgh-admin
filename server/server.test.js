@@ -507,3 +507,62 @@ test("images endpoints: list, fetch preview/start guards", async (t) => {
   r = await post(base, "/api/images/verify", { edition: "ed-cloud", arch: "arm64" });
   assert.equal(r.status, 403);
 });
+
+test("parseBasesDryRun names lanes needing a build", () => {
+  const need = S.parseBasesDryRun([
+    "hv1      rhel-9-server              base-kickstart.sh",
+    "hv1      ed-cloud                   template on hv1 from its pinned image (no script)",
+    "2 bases would be built",
+    "",
+  ].join("\n"));
+  assert.deepEqual([...need].sort(), ["hv1/ed-cloud", "hv1/rhel-9-server"]);
+  assert.deepEqual([...S.parseBasesDryRun("no bases would be built: all 74 base images are ready\n")], []);
+  assert.deepEqual([...S.parseBasesDryRun("")], []);
+});
+
+test("templates lists what each lane clones from", async () => {
+  const fx = fixtureLab();
+  fs.mkdirSync(path.join(fx.root, "config"), { recursive: true });
+  fs.writeFileSync(path.join(fx.root, "config", "plan.yaml"), [
+    "hosts:", "  hv1:", "    arch: x86_64", "    driver: proxmox", "    bases:", "      - ed-b",
+    "bases:", "  - ed-a", "  - ed-gone", "",
+  ].join("\n"));
+  process.env.RESULTS_DB = fx.dbFile;
+  process.env.WGH_VMS = fx.vms;
+  S.closeDbs();
+  // The stub answers dry runs with a stub line: nothing needs building.
+  const t = await S.templatesFull();
+  const byKey = Object.fromEntries(t.templates.map((r) => [r.lane + "/" + r.edition, r]));
+  assert.deepEqual([byKey["mac/ed-a"].kind, byKey["mac/ed-a"].state, byKey["mac/ed-a"].needsBuild], ["base", "ready", false]);
+  assert.deepEqual([byKey["mac/ed-gone"].kind, byKey["mac/ed-gone"].state], ["base", "missing"]);
+  assert.deepEqual([byKey["hv1/ed-b"].kind, byKey["hv1/ed-b"].state], ["template", "failed"]);
+  assert.equal(byKey["hv1/ed-b"].only, "hv1/ed-b");
+  assert.equal(t.note, "");
+  S.closeDbs();
+});
+
+test("templates degrades when the dry run fails", async () => {
+  const fx = fixtureLab();
+  fs.mkdirSync(path.join(fx.root, "config"), { recursive: true });
+  fs.writeFileSync(path.join(fx.root, "config", "plan.yaml"), "bases:\n  - ed-a\n");
+  process.env.RESULTS_DB = fx.dbFile;
+  process.env.WGH_VMS = fx.vms;
+  process.env.WGH_LAB_BIN = "/bin/false";
+  S.closeDbs();
+  const t = await S.templatesFull();
+  assert.equal(t.templates.length, 1);
+  assert.equal(t.templates[0].needsBuild, false);
+  assert.match(t.note, /dry run unavailable/);
+  S.closeDbs();
+});
+
+test("templates endpoint lists rows", async (t) => {
+  const { base } = await runnerServer(t);
+  fs.mkdirSync(process.env.WGH_LAB_CONFIG, { recursive: true });
+  fs.writeFileSync(path.join(process.env.WGH_LAB_CONFIG, "plan.yaml"), "bases:\n  - ed-a\n");
+  const r = await fetch(base + "/api/templates");
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.templates.length, 1);
+  assert.equal(body.templates[0].kind, "base");
+});

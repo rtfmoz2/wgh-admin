@@ -25,6 +25,12 @@
   let buildDebug = false;
   let buildPreview = null;
   let buildMsg = null;
+  let templates = null;
+  let templatesErr = "";
+  let templatesNote = "";
+  let rebuildOnly = "";
+  let rebuildPreview = null;
+  let rebuildMsg = null;
   let pill = "idle";
   let running = null;
 
@@ -53,6 +59,15 @@
         if (d.error) { images = null; imagesErr = d.error; }
         else images = d.images;
       } catch (e) { images = null; imagesErr = String(e.message || e); }
+    }
+    if (stage === "templates") {
+      templatesErr = "";
+      templatesNote = "";
+      try {
+        const d = await get("/api/templates");
+        if (d.error) { templates = null; templatesErr = d.error; }
+        else { templates = d.templates; templatesNote = d.note || ""; }
+      } catch (e) { templates = null; templatesErr = String(e.message || e); }
     }
     if (stage === "bases") {
       invErr = "";
@@ -100,6 +115,36 @@
     const r = await postAction("/api/start", { command: "build", only: buildOnly, force: buildForce, debug: buildDebug });
     buildMsg = r.started ? "started " + r.started : r.error;
     if (r.started) buildPreview = null;
+  }
+
+  function startRebuild(lane, edition, only) {
+    rebuildOnly = only;
+    rebuildPreview = null;
+    rebuildMsg = null;
+    show("templates", "templates", [lane, edition]);
+    doRebuildPreview();
+  }
+
+  async function doRebuildPreview() {
+    rebuildMsg = null;
+    const r = await fetch(`/api/preview?command=build&only=${encodeURIComponent(rebuildOnly)}`);
+    rebuildPreview = await r.json();
+  }
+
+  async function doRebuildStart() {
+    rebuildMsg = null;
+    const r = await postAction("/api/start", { command: "build", only: rebuildOnly });
+    rebuildMsg = r.started ? "started " + r.started : r.error;
+    if (r.started) rebuildPreview = null;
+  }
+
+  function templateDelete(lane, edition) {
+    delLane = lane;
+    delEdition = edition;
+    delPurge = true;
+    preview = null;
+    planMsg = null;
+    show("plan", "change");
   }
 
   async function doVerify(edition, arch) {
@@ -190,7 +235,7 @@
 <div class="main">
   <ul class="stages">
     {#each STAGES as s (s)}
-      <li><a class:on={stage === s} on:click={() => show(s, (TABS[s] || [])[0])}><span>{s[0].toUpperCase() + s.slice(1)}</span><span class="n">{s === "plan" ? planN : s === "images" && images ? images.length : s === "bases" && inv.length ? inv.length : ""}</span></a></li>
+      <li><a class:on={stage === s} on:click={() => show(s, (TABS[s] || [])[0])}><span>{s[0].toUpperCase() + s.slice(1)}</span><span class="n">{s === "plan" ? planN : s === "images" && images ? images.length : s === "bases" && inv.length ? inv.length : s === "templates" && templates ? templates.length : ""}</span></a></li>
     {/each}
   </ul>
   <div class="content">
@@ -323,6 +368,24 @@
         </form>
         {#if buildPreview}{#if buildPreview.error}<p class="refused">{buildPreview.error}</p>{:else}<h3>Preview</h3><pre class="command">{buildPreview.command}</pre><pre>{(buildPreview.output || "").slice(0, 2000)}</pre>{/if}{/if}
         {#if buildMsg}<p>{buildMsg}</p>{/if}
+        {#if running}<p>Running: <strong>{running.display}</strong> — a second start will be refused until it ends.</p>{/if}
+      {/if}
+    {:else if stage === "templates"}
+      <h2>Templates</h2>
+      <div class="tabbar">{#each tabs() as t (t)}<button class:on={tab === t} on:click={() => show("templates", t, item)}>{t[0].toUpperCase() + t.slice(1)}</button>{/each}</div>
+      {#if templatesErr}<p class="refused">{templatesErr}</p>
+      {:else if !templates}<p>Loading…</p>
+      {:else}
+        {#if templatesNote}<p class="future">{templatesNote}</p>{/if}
+        <p>{templates.filter((r) => !r.needsBuild && r.state !== "missing").length} of {templates.length} clone sources are ready.</p>
+        <table><thead><tr><th>Lane</th><th>Edition</th><th>Clone source</th><th>State</th><th>Needs build</th><th></th></tr></thead>
+        <tbody>{#each templates as r (r.lane + "/" + r.edition)}<tr class:picked={item.length === 2 && item[0] === r.lane && item[1] === r.edition}><td>{r.lane}</td><td>{r.edition}</td><td>{r.kind === "base" ? "base itself" : "platform template"}</td><td class:missing={r.state === "missing"}>{r.state}</td><td class:missing={r.needsBuild}>{r.needsBuild ? "yes" : "no"}</td><td><button type="button" on:click={() => show("templates", "templates", [r.lane, r.edition])}>select</button> <button type="button" on:click={() => startRebuild(r.lane, r.edition, r.only)}>rebuild…</button> <button type="button" on:click={() => templateDelete(r.lane, r.edition)}>delete…</button></td></tr>{/each}</tbody></table>
+        {#if item.length === 2}
+          {@const sel = (templates || []).find((x) => x.lane === item[0] && x.edition === item[1])}
+          {#if sel}<p>Selected: <strong>{sel.lane}/{sel.edition}</strong> — clones come from the {sel.kind === "base" ? "base itself" : "platform template"}, state {sel.state}{sel.needsBuild ? ", needs a rebuild" : ""}.</p>{/if}
+        {/if}
+        {#if rebuildPreview}{#if rebuildPreview.error}<p class="refused">{rebuildPreview.error}</p>{:else}<h3>Preview</h3><pre class="command">{rebuildPreview.command}</pre><button class="action" type="button" on:click={doRebuildStart}>Start {rebuildOnly}</button>{/if}{/if}
+        {#if rebuildMsg}<p>{rebuildMsg}</p>{/if}
         {#if running}<p>Running: <strong>{running.display}</strong> — a second start will be refused until it ends.</p>{/if}
       {/if}
     {:else}

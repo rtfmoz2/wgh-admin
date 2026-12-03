@@ -518,6 +518,66 @@ function imagesFull() {
   });
 }
 
+/**
+ * Parse `wgh-lab bases -dry-run` into lane/edition keys that need a
+ * (re)build: one per line ("hv1 rhel-9-server base-kickstart.sh"),
+ * then the "N bases would be built" count line, which is skipped.
+ * Local and fast (the lab decides from info files, no host queries),
+ * so the Templates stage can call it on every load.
+ */
+function parseBasesDryRun(text) {
+  const need = new Set();
+  for (const line of String(text || "").split("\n")) {
+    if (line.includes("would be built")) continue;
+    // Job lines: "lane edition base-foo.sh", or "lane edition
+    // template on HOST from its pinned image (no script)".
+    const m = line.match(/^\s*(\S+)\s+(\S+)\s+(base-\S+\.sh|template on \S.*)$/);
+    if (m) need.add(m[1] + "/" + m[2]);
+  }
+  return need;
+}
+
+/**
+ * What each lane clones from, per plan member: on this Mac the base
+ * itself (the base IS the template), on hv1/pc the platform template
+ * made from the base. State mirrors inventory() — the same query the
+ * Bases stage shows, so the two views can't disagree. needsBuild
+ * comes from `bases -dry-run`: the lab's own verdict on what needs
+ * (re)building. When the dry run fails the rows still list, flagged
+ * with why.
+ */
+async function templatesFull() {
+  const plan = planFull();
+  if (!plan) return null;
+  const byKey = {};
+  for (const r of inventory()) byKey[r.lane + "/" + r.edition] = r;
+  let need = new Set();
+  let dryNote = "";
+  try {
+    need = parseBasesDryRun(await run(labBin(), ["bases", "-dry-run"]));
+  } catch (e) {
+    dryNote = "dry run unavailable: " + String((e && e.message) || e).split("\n")[0];
+  }
+  const keyOf = (lane, edition) => (lane === "mac" ? edition : lane + "/" + edition);
+  const rows = [];
+  for (const l of plan.lanes) {
+    for (const e of l.editions.map((x) => x.edition)) {
+      const key = l.lane + "/" + e;
+      const inv = byKey[key];
+      rows.push({
+        lane: l.lane,
+        edition: e,
+        kind: l.lane === "mac" ? "base" : "template",
+        state: inv ? inv.state : "missing",
+        needsBuild: need.has(key) || need.has(keyOf(l.lane, e)),
+        only: keyOf(l.lane, e),
+      });
+    }
+  }
+  rows.sort((a, b) => (a.lane + a.edition < b.lane + b.edition ? -1 : 1));
+  return { templates: rows, note: dryNote };
+}
+
 /** Find one pin by edition and arch, or null. */
 function findPin(edition, arch) {
   const pins = sourcesPins();
@@ -838,6 +898,10 @@ function createServer() {
           const r = json({ error: String((e && e.message) || e) }, 400);
           res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
         }
+      } else if (url.pathname === "/api/templates") {
+        const t = await templatesFull();
+        const r = t ? json(t) : json({ error: "can't read plan.yaml in " + labConfigDir() });
+        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
       } else if (url.pathname === "/api/plan") {
         const plan = planFull();
         const r = plan ? json({ plan }) : json({ error: "can't read plan.yaml in " + labConfigDir() });
@@ -1047,7 +1111,7 @@ if (require.main === module) {
 module.exports = {
   createServer, closeDbs, humanSize, buildArgs, previewArgs, inventory,
   series, builds, runs, CMD_MAP, stopRun, startRun, runningState, matchOnly, planFull, buildPlanArgs,
-  sourcesPins, imagesFull, buildImagesArgs, verifyImage, purgeImage,
+  sourcesPins, imagesFull, buildImagesArgs, verifyImage, purgeImage, parseBasesDryRun, templatesFull,
   getToken: () => token,
   setSpawnChild: (fn) => { spawnChild = fn; },
 };

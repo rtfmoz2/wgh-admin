@@ -8,6 +8,7 @@ export const TABS = {
   plan: ["members", "settings", "change"],
   images: ["pins", "fetch"],
   bases: ["inventory", "results", "builds", "build"],
+  templates: ["templates"],
 };
 
 export function fmtSize(bytes) {
