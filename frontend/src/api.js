@@ -52,6 +52,19 @@ export async function postAction(path, fields) {
   return r.json();
 }
 
+export function theme() {
+  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
+}
+
+export function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  try {
+    localStorage.setItem("wgh-admin-theme", t);
+  } catch {
+    /* private mode: theme lasts the session */
+  }
+}
+
 export function watchEvents(onmsg) {
   const es = new EventSource("/events");
   es.onmessage = (e) => {

@@ -10,7 +10,7 @@
     "start": "node server/server.js",
     "test": "node --test server/server.test.js",
     "build-frontend": "npm --prefix frontend run build",
-    "test:ui": "node pw/plan.spec.js && node pw/images.spec.js && node pw/bases.spec.js && node pw/templates.spec.js && node pw/clones.spec.js",
+    "test:ui": "node pw/plan.spec.js && node pw/images.spec.js && node pw/bases.spec.js && node pw/templates.spec.js && node pw/clones.spec.js && node pw/theme.spec.js",
     "clean": "rm -rf ${TMPDIR:-/tmp}/wgh-admin-* ${TMPDIR:-/tmp}/shake-*.png ${TMPDIR:-/tmp}/play-*.png ${TMPDIR:-/tmp}/wgh-admin-video"
   },
   "dependencies": {
