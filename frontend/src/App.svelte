@@ -31,6 +31,19 @@
   let rebuildOnly = "";
   let rebuildPreview = null;
   let rebuildMsg = null;
+  let clones = null;
+  let clonesErr = "";
+  let launchCmd = "run";
+  let launchOnly = "";
+  let launchKeep = false;
+  let launchReboot = false;
+  let launchForce = false;
+  let launchPreview = null;
+  let launchMsg = null;
+  let cleanPreview = null;
+  let cleanMsg = null;
+  let runsList = [];
+  let runsErr = "";
   let pill = "idle";
   let running = null;
 
@@ -68,6 +81,21 @@
         if (d.error) { templates = null; templatesErr = d.error; }
         else { templates = d.templates; templatesNote = d.note || ""; }
       } catch (e) { templates = null; templatesErr = String(e.message || e); }
+    }
+    if (stage === "clones") {
+      clonesErr = "";
+      try {
+        clones = await get("/api/clones");
+        const n = clones.building.length + (clones.running ? 1 : 0);
+        cloneN = n ? n + " live" : "idle";
+      } catch (e) { clones = null; cloneN = ""; clonesErr = String(e.message || e); }
+      if (tab === "runs") {
+        runsErr = "";
+        runsList = [];
+        try {
+          runsList = (await get("/api/runs")).runs;
+        } catch (e) { runsErr = String(e.message || e); }
+      }
     }
     if (stage === "bases") {
       invErr = "";
@@ -145,6 +173,47 @@
     preview = null;
     planMsg = null;
     show("plan", "change");
+  }
+
+  let cloneN = "";
+
+  async function doStop(force) {
+    launchMsg = null;
+    cleanMsg = null;
+    const r = await postAction("/api/stop", force ? { force: true } : {});
+    launchMsg = r.msg || r.error;
+    loadStage();
+  }
+
+  async function doLaunchPreview() {
+    launchMsg = null;
+    const q = new URLSearchParams({ command: launchCmd, only: launchOnly });
+    if (launchKeep) q.set("keep", "1");
+    if (launchReboot) q.set("reboot", "1");
+    if (launchForce) q.set("force", "1");
+    const r = await fetch(`/api/preview?${q}`);
+    launchPreview = await r.json();
+  }
+
+  async function doLaunchStart() {
+    launchMsg = null;
+    const r = await postAction("/api/start", { command: launchCmd, only: launchOnly, keep: launchKeep, reboot: launchReboot, force: launchForce });
+    launchMsg = r.started ? "started " + r.started : r.error;
+    if (r.started) launchPreview = null;
+    loadStage();
+  }
+
+  async function doCleanPreview() {
+    cleanMsg = null;
+    cleanPreview = await postAction("/api/clean-preview", { action: "clean" });
+  }
+
+  async function doCleanStart() {
+    cleanMsg = null;
+    const r = await postAction("/api/clean-start", { action: "clean" });
+    cleanMsg = r.started ? "started " + r.started : r.error;
+    if (r.started) cleanPreview = null;
+    loadStage();
   }
 
   async function doVerify(edition, arch) {
@@ -235,7 +304,7 @@
 <div class="main">
   <ul class="stages">
     {#each STAGES as s (s)}
-      <li><a class:on={stage === s} on:click={() => show(s, (TABS[s] || [])[0])}><span>{s[0].toUpperCase() + s.slice(1)}</span><span class="n">{s === "plan" ? planN : s === "images" && images ? images.length : s === "bases" && inv.length ? inv.length : s === "templates" && templates ? templates.length : ""}</span></a></li>
+      <li><a class:on={stage === s} on:click={() => show(s, (TABS[s] || [])[0])}><span>{s[0].toUpperCase() + s.slice(1)}</span><span class="n">{s === "plan" ? planN : s === "images" && images ? images.length : s === "bases" && inv.length ? inv.length : s === "templates" && templates ? templates.length : s === "clones" ? cloneN : ""}</span></a></li>
     {/each}
   </ul>
   <div class="content">
@@ -388,9 +457,50 @@
         {#if rebuildMsg}<p>{rebuildMsg}</p>{/if}
         {#if running}<p>Running: <strong>{running.display}</strong> — a second start will be refused until it ends.</p>{/if}
       {/if}
-    {:else}
-      <h2>{stage[0].toUpperCase() + stage.slice(1)}</h2>
-      <p class="future">Not built yet — this stage arrives in its own unit.</p>
+    {:else if stage === "clones"}
+      <h2>Clones</h2>
+      <div class="tabbar">{#each tabs() as t (t)}<button class:on={tab === t} on:click={() => show("clones", t, item)}>{t[0].toUpperCase() + t.slice(1)}</button>{/each}</div>
+      {#if clonesErr}<p class="refused">{clonesErr}</p>
+      {:else if !clones}<p>Loading…</p>
+      {:else if tab === "machines"}
+        {#if clones.running}
+          <p>Running: <strong>{clones.running.display}</strong> — <button type="button" on:click={() => doStop(false)}>Stop</button> <button type="button" on:click={() => doStop(true)}>Stop now</button></p>
+        {:else}<p>No lab command is running.</p>{/if}
+        {#if clones.building.length}
+          <table><thead><tr><th>Lane</th><th>Edition</th><th>PID</th></tr></thead>
+          <tbody>{#each clones.building as b (b.lane + "/" + b.edition)}<tr><td>{b.lane}</td><td>{b.edition}</td><td class="num">{b.pid}</td></tr>{/each}</tbody></table>
+        {:else}<p>No bases are building.</p>{/if}
+        <h3>Destroy kept machines</h3>
+        <form class="filters" on:submit|preventDefault={doCleanPreview}>
+          <button class="action" type="submit">Preview</button>
+          <button class="action" type="button" on:click={doCleanStart}>Start</button>
+        </form>
+        {#if cleanPreview}{#if cleanPreview.error}<p class="refused">{cleanPreview.error}</p>{:else}<h3>Preview</h3><pre class="command">{cleanPreview.command}</pre><p class="future">{cleanPreview.note}</p>{/if}{/if}
+        {#if cleanMsg}<p>{cleanMsg}</p>{/if}
+        {#if launchMsg}<p>{launchMsg}</p>{/if}
+      {:else if tab === "launch"}
+        <h3>Launch a test run</h3>
+        <form class="filters" on:submit|preventDefault={doLaunchPreview}>
+          <label>Command <select bind:value={launchCmd}><option>run</option><option>check</option><option>connect</option><option>smoke</option><option>lifecycle</option></select></label>
+          <label>-only <input size="24" bind:value={launchOnly} placeholder="debian-13-*" /></label>
+          <label><input type="checkbox" bind:checked={launchKeep} /> -keep</label>
+          <label><input type="checkbox" bind:checked={launchReboot} /> -reboot</label>
+          <label><input type="checkbox" bind:checked={launchForce} /> -force</label>
+          <button class="action" type="submit">Preview</button>
+          <button class="action" type="button" on:click={doLaunchStart}>Start</button>
+        </form>
+        {#if launchPreview}{#if launchPreview.error}<p class="refused">{launchPreview.error}</p>{:else}<h3>Preview</h3><pre class="command">{launchPreview.command}</pre><pre>{(launchPreview.output || "").slice(0, 2000)}</pre>{/if}{/if}
+        {#if launchMsg}<p>{launchMsg}</p>{/if}
+        {#if clones.running}<p>Running: <strong>{clones.running.display}</strong> — a second start will be refused until it ends.</p>{/if}
+      {:else if tab === "runs"}
+        <h3>Recent runs</h3>
+        {#if runsErr}<p class="refused">{runsErr}</p>
+        {:else}
+          <table><thead><tr><th>ID</th><th>Kind</th><th>Started</th><th>Command</th><th>Dir</th></tr></thead>
+          <tbody>{#each runsList as r (r.id)}<tr><td class="num">{r.id}</td><td>{r.kind}</td><td>{r.started}</td><td>{r.command}</td><td>{r.dir}</td></tr>{/each}</tbody></table>
+        {/if}
+        {#if launchMsg}<p>{launchMsg}</p>{/if}
+      {/if}
     {/if}
   </div>
 </div>

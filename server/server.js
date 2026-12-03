@@ -578,6 +578,33 @@ async function templatesFull() {
   return { templates: rows, note: dryNote };
 }
 
+/**
+ * Live clones: test machines and builds running right now. The
+ * single lab child (one at a time, see startRun) plus every base a
+ * lock pid holds (inventory() already resolves live pids). Recent
+ * runs stay on /api/runs; this is only what's alive.
+ */
+function clonesFull() {
+  const cur = runningState();
+  const building = inventory()
+    .filter((r) => r.state === "building")
+    .map((r) => ({ lane: r.lane, edition: r.edition, pid: r.pid }));
+  return {
+    running: cur ? { display: cur.display, started: cur.started.toISOString() } : null,
+    building,
+  };
+}
+
+/**
+ * Build the child command for the Clones upkeep form. Only `clean`
+ * runs a child (it destroys kept/killed-run machines and joins the
+ * single-writer queue); stop has its own endpoint.
+ */
+function buildCleanArgs(f) {
+  if (f.action !== "clean") throw new Error(`unknown clones action ${JSON.stringify(f.action || "")}; want clean`);
+  return ["clean"];
+}
+
 /** Find one pin by edition and arch, or null. */
 function findPin(edition, arch) {
   const pins = sourcesPins();
@@ -898,6 +925,29 @@ function createServer() {
           const r = json({ error: String((e && e.message) || e) }, 400);
           res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
         }
+      } else if (url.pathname === "/api/clones") {
+        const r = json(clonesFull());
+        res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+      } else if (url.pathname === "/api/clean-preview") {
+        const body = await checkAction(req, res);
+        if (!body) return;
+        try {
+          const args = buildCleanArgs(body);
+          const r = json({ command: "wgh-lab " + args.join(" "), note: "clean has no dry run: this is the exact command" });
+          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+        } catch (e) {
+          const r = json({ error: String((e && e.message) || e) }, 400);
+          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+        }
+      } else if (url.pathname === "/api/clean-start") {
+        const body = await checkAction(req, res);
+        if (!body) return;
+        try {
+          startFromArgs(res, buildCleanArgs(body));
+        } catch (e) {
+          const r = json({ error: String((e && e.message) || e) }, 400);
+          res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+        }
       } else if (url.pathname === "/api/templates") {
         const t = await templatesFull();
         const r = t ? json(t) : json({ error: "can't read plan.yaml in " + labConfigDir() });
@@ -1112,6 +1162,7 @@ module.exports = {
   createServer, closeDbs, humanSize, buildArgs, previewArgs, inventory,
   series, builds, runs, CMD_MAP, stopRun, startRun, runningState, matchOnly, planFull, buildPlanArgs,
   sourcesPins, imagesFull, buildImagesArgs, verifyImage, purgeImage, parseBasesDryRun, templatesFull,
+  clonesFull, buildCleanArgs,
   getToken: () => token,
   setSpawnChild: (fn) => { spawnChild = fn; },
 };

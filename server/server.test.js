@@ -566,3 +566,45 @@ test("templates endpoint lists rows", async (t) => {
   assert.equal(body.templates.length, 1);
   assert.equal(body.templates[0].kind, "base");
 });
+
+test("clonesFull lists the running change and building bases", async () => {
+  const fx = fixtureLab();
+  fs.mkdirSync(path.join(fx.vms, "locks"), { recursive: true });
+  fs.writeFileSync(path.join(fx.vms, "locks", "ed-a"), String(process.pid) + "\n");
+  process.env.RESULTS_DB = fx.dbFile;
+  process.env.WGH_VMS = fx.vms;
+  S.closeDbs();
+  const idle = S.clonesFull();
+  assert.equal(idle.running, null);
+  assert.deepEqual(idle.building, [{ lane: "mac", edition: "ed-a", pid: process.pid }]);
+  S.closeDbs();
+});
+
+test("buildCleanArgs allows only clean", () => {
+  assert.deepEqual(S.buildCleanArgs({ action: "clean" }), ["clean"]);
+  assert.throws(() => S.buildCleanArgs({ action: "purge" }), /unknown clones action/);
+  assert.throws(() => S.buildCleanArgs({}), /unknown clones action/);
+});
+
+test("clones endpoints: list, clean preview, guarded start", async (t) => {
+  const { base, token } = await runnerServer(t);
+  let r = await fetch(base + "/api/clones");
+  assert.equal(r.status, 200);
+  const clones = await r.json();
+  assert.equal(clones.running, null);
+  assert.deepEqual(clones.building, []);
+  r = await post(base, "/api/clean-preview", { action: "clean", token });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).command, "wgh-lab clean");
+  r = await post(base, "/api/clean-preview", { action: "nope", token });
+  assert.equal(r.status, 400);
+  r = await post(base, "/api/clean-start", { action: "clean" });
+  assert.equal(r.status, 403);
+  r = await post(base, "/api/clean-start", { action: "clean", token });
+  assert.equal(r.status, 200);
+  assert.match((await r.json()).started, /wgh-lab clean/);
+  r = await post(base, "/api/start", { command: "run", token });
+  assert.equal(r.status, 409);
+  r = await post(base, "/api/stop", { token, force: true });
+  assert.equal(r.status, 200);
+});
