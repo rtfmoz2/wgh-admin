@@ -51,8 +51,40 @@ const vmRoot = () => process.env.WGH_VMS || `${process.env.HOME}/.cache/wgh-vms`
  */
 const labBin = () => process.env.WGH_LAB_BIN || "wgh-lab";
 
-/** Path of the lab-wide log children append to (lab's own convention). */
-const labLog = () => path.join(vmRoot(), "logs", "lab.log");
+/** Where the current run's own output goes, overwritten at each start.
+  wgh-lab writes its step entries to logs/lab.log itself; this file is
+  only for the child this server started, so a failure can be read back
+  without picking up another run's lines. */
+const runLog = () => path.join(vmRoot(), "logs", "admin-run.log");
+
+/** Spawn a child with stdout and stderr in a fresh run log. A file, not
+  a pipe, so the child doesn't depend on this server staying up. */
+function spawnLogged(cmd, args) {
+  fs.mkdirSync(path.dirname(runLog()), { recursive: true });
+  const out = fs.openSync(runLog(), "w");
+  try {
+    const { spawn } = require("node:child_process");
+    return spawn(cmd, args, { stdio: ["ignore", out, out] });
+  } finally {
+    fs.closeSync(out);
+  }
+}
+
+/** Why the last run failed, from its output: the lines marked as errors
+  (the lab's FAIL entries and "wgh-lab:" line, curl's "curl:"), or its
+  last lines when none is marked. */
+function failureLines() {
+  let text = "";
+  try {
+    const buf = fs.readFileSync(runLog());
+    text = buf.subarray(Math.max(0, buf.length - 64 * 1024)).toString("utf8");
+  } catch {
+    return "";
+  }
+  const lines = text.split("\n").filter((l) => l.trim());
+  const marked = lines.filter((l) => /(^|\s)FAIL\s|^wgh-lab: |^curl: /.test(l));
+  return (marked.length ? marked : lines).slice(-5).map((l) => l.slice(0, 300)).join("\n");
+}
 
 // ---------------------------------------------------------------------------
 // Runner state: at most one lab-changing child at a time (single writer).
@@ -68,16 +100,12 @@ const token = require("node:crypto").randomBytes(16).toString("hex");
 /** The one running change, if any: {display, child, started}. */
 let running = null;
 
+/** How the latest run ended; null before the first and while one runs. */
+let lastRun = null;
+
 /** Start one lab command as a child of this server (spawn seam: tests
   replace it with a fake; production shells out to wgh-lab itself). */
-let spawnChild = (args) => {
-  fs.mkdirSync(path.dirname(labLog()), { recursive: true });
-  const log = fs.openSync(labLog(), "a");
-  const { spawn } = require("node:child_process");
-  const child = spawn(labBin(), args, { stdio: ["ignore", log, log] });
-  child.on("error", () => {});
-  return child;
-};
+let spawnChild = (args) => spawnLogged(labBin(), args);
 
 /** The running change, or null (reaps a finished child first). A child
   whose exitCode or signalCode is set has ended one way or another. */
@@ -99,9 +127,27 @@ function refuseIfRunning() {
   "plain" for anything else (a graceful stop interrupts it direct). */
 function startRun(display, child, kind = "lab") {
   refuseIfRunning();
-  const r = { display, child, started: new Date(), kind };
-  child.on("exit", () => { if (running === r) running = null; });
-  child.on("error", () => { if (running === r) running = null; });
+  const r = { display, child, started: new Date(), kind, stopped: false };
+  let ended = false;
+  const end = (code, signal, launchError) => {
+    if (ended) return;
+    ended = true;
+    if (running === r) running = null;
+    const ok = code === 0;
+    lastRun = {
+      display,
+      started: r.started.toISOString(),
+      ended: new Date().toISOString(),
+      ok,
+      code,
+      signal,
+      stopped: r.stopped,
+      error: ok ? "" : launchError || failureLines(),
+    };
+  };
+  child.on("exit", (code, signal) => end(code, signal));
+  child.on("error", (e) => end(null, null, "can't launch: " + e.message));
+  lastRun = null;
   running = r;
   return r;
 }
@@ -1141,11 +1187,10 @@ function createServer() {
           res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
           return;
         }
-        const { spawn } = require("node:child_process");
         startChild(
           res,
           job.display,
-          () => spawn(job.cmd[0], job.cmd.slice(1), { stdio: ["ignore", "pipe", "pipe"] }),
+          () => spawnLogged(job.cmd[0], job.cmd.slice(1)),
           (code) => {
             if (code === 0) {
               try {
@@ -1176,7 +1221,7 @@ function createServer() {
       res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
     } else if (url.pathname === "/api/state") {
       const cur = runningState();
-      const r = json({ running: cur ? { display: cur.display, started: cur.started.toISOString() } : null });
+      const r = json({ running: cur ? { display: cur.display, started: cur.started.toISOString() } : null, last: lastRun });
       res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
     } else if (url.pathname === "/api/start") {
       const body = await checkAction(req, res);
@@ -1204,7 +1249,7 @@ function createServer() {
             const row = q("SELECT COUNT(*) AS c, MAX(id) AS m FROM results")[0];
             const cur = runningState();
             const run = cur ? { display: cur.display, started: cur.started.toISOString() } : null;
-            res.write(`data: ${JSON.stringify({ t: new Date().toISOString(), ...row, run })}\n\n`);
+            res.write(`data: ${JSON.stringify({ t: new Date().toISOString(), ...row, run, last: lastRun })}\n\n`);
           } catch {
             /* next tick */
           }
@@ -1267,6 +1312,8 @@ function serveFrontend(req, res, pathname) {
 async function stopRun(force) {
   const cur = runningState();
   if (!cur) return "no run is under way";
+  // Marked before asking: the run can end while we wait for the answer.
+  cur.stopped = true;
   if (force) {
     try {
       await run(labBin(), ["stop", "-force"]);
@@ -1301,6 +1348,7 @@ async function stopRun(force) {
     const line = String(out).trim().split("\n").pop() || "";
     return line ? "asked to finish: " + line : "asked " + cur.display + " to finish what it is running and start no more";
   } catch (e) {
+    cur.stopped = false;
     return "stop said: " + String((e && e.message) || e);
   }
 }

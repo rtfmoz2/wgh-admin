@@ -50,6 +50,7 @@
   let runsErr = "";
   let pill = "idle";
   let running = null;
+  let failed = null;
   let dark = theme() !== "light";
 
   function toggleTheme() {
@@ -313,7 +314,7 @@
     const done = (images || []).find((x) => x.edition === item[0] && x.arch === item[1]);
     fetchFileMsg = done && done.cached
       ? "Fetch finished — the file is in the cache."
-      : "Fetch ended but the file is still missing — check the lab log.";
+      : "Fetch ended but the file is still missing.";
   }
 
   function mount() {
@@ -324,6 +325,7 @@
     watchEvents((m) => {
       const wasFetch = lastRun && lastRun.startsWith("fetch ");
       running = m.run;
+      failed = m.last && !m.last.ok && !m.last.stopped ? m.last : null;
       lastRun = m.run ? m.run.display : null;
       pill = m.run
         ? `${m.run.display} (since ${m.run.started.slice(11, 16)})`
@@ -369,6 +371,7 @@
     {/each}
   </ul>
   <div class="content">
+    {#if failed}<p class="refused run-failed" role="alert"><strong>{failed.display}</strong> failed:{"\n"}{failed.error || (failed.signal ? "ended by " + failed.signal : "exit code " + failed.code)}</p>{/if}
     {#if stage === "plan"}
       <h2>Plan</h2>
       <div class="tabbar">{#each tabs() as t (t)}<button class:on={tab === t} on:click={() => show("plan", t)}>{t[0].toUpperCase() + t.slice(1)}</button>{/each}</div>

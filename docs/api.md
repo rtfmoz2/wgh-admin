@@ -6,6 +6,15 @@ startup token (`{"token": ...}`); a wrong or missing token is a 403.
 Starts are single-writer: a second start while one runs is a 409
 naming what's under way. A refused start launches nothing.
 
+`{"started": ...}` means the command was launched, not that it worked.
+How it ended is reported as `last` by `/api/state` and `/events`: `null`
+before the first run and while one is going, otherwise `{display,
+started, ended, ok, code, signal, stopped, error}`. `error` is empty on
+success, else the output lines marked as errors (`FAIL`, `wgh-lab:`,
+`curl:`), or the last lines, at most five. `stopped` marks a run stopped
+from the page. Each run's output is in `logs/admin-run.log` under the
+lab's state folder, overwritten at each start.
+
 | Endpoint | What it answers |
 |---|---|
 | `/api/health` | `{"ok": true}` — for smoke checks |
@@ -18,7 +27,7 @@ naming what's under way. A refused start launches nothing.
 | `/api/templates` | What each lane clones from, per plan member: the base itself on `mac`, the platform template on `hv1`/`pc`, each with state and a needs-build flag from `bases -dry-run` |
 | `/api/clones` | What's alive: the running lab command, if any, plus bases a live lock pid holds |
 | `GET /api/token` | Startup CSRF token; the page fetches it once and posts it back with every action |
-| `GET /api/state` | The running command, if any: `{display, started}` or `{running: null}` |
+| `GET /api/state` | `{running, last}`: the running command (`{display, started}` or `null`) and how the last one ended (above) |
 | `POST /api/start` | Start a test/build command (token + allowlisted form: command, only, keep, reboot, force, debug) |
 | `POST /api/stop` | Ask the run to finish; `{"force": true}` interrupts it instead |
 | `/api/preview?command=&only=&…` | Allowlisted `-dry-run` preview of a test/build command, or a 400 refusal with why |
@@ -32,7 +41,7 @@ naming what's under way. A refused start launches nothing.
 | `POST /api/images/fetch-file-start` | Download just that pin into the cache as the single writer (resumes partials; renames into place on success) |
 | `POST /api/clean-preview` | Show the exact `wgh-lab clean` command (clean has no dry run) |
 | `POST /api/clean-start` | Destroy kept/killed-run machines as the single writer |
-| `/events` | Server-sent tick every 2 s: `{"t","c" (rows),"m" (max id)}` plus the running command |
+| `/events` | Server-sent tick every 2 s: `{"t","c" (rows),"m" (max id)}` plus `run` (the running command) and `last` (how the last one ended) |
 
 Everything else serves `frontend/dist` (the built Svelte app); unknown
 non-API paths fall back to a build hint when `dist/` is absent.
