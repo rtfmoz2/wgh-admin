@@ -86,14 +86,19 @@ function runningState() {
   return running;
 }
 
-/** Record cmd as the running change; a second start names what's running.
-  kind is "lab" for wgh-lab children (stopped through the lab) or
-  "plain" for anything else (a graceful stop interrupts it direct). */
-function startRun(display, child, kind = "lab") {
+/** The single-writer lock: throws a 409 naming the running change. */
+function refuseIfRunning() {
   const cur = runningState();
   if (cur) {
     throw Object.assign(new Error(`${cur.display} is running (since ${cur.started.toLocaleTimeString()}); wait for it or stop it first`), { code: 409 });
   }
+}
+
+/** Record cmd as the running change; a second start names what's running.
+  kind is "lab" for wgh-lab children (stopped through the lab) or
+  "plain" for anything else (a graceful stop interrupts it direct). */
+function startRun(display, child, kind = "lab") {
+  refuseIfRunning();
   const r = { display, child, started: new Date(), kind };
   child.on("exit", () => { if (running === r) running = null; });
   child.on("error", () => { if (running === r) running = null; });
@@ -104,9 +109,19 @@ function startRun(display, child, kind = "lab") {
 /**
  * Spawn an already-allowlisted child as the single running change.
  * The token check and the child construction happen in the caller;
- * this owns the spawn-or-refuse tail every start endpoint shares.
+ * this owns the refuse-or-spawn tail every start endpoint shares.
+ * The lock is checked before spawning, so a refused start launches
+ * nothing. Keep it free of awaits: nothing may run between the check
+ * and startRun recording the child.
  */
 function startChild(res, display, spawnFn, onExit, kind = "lab") {
+  try {
+    refuseIfRunning();
+  } catch (e) {
+    const r = json({ error: e.message }, e.code);
+    res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
+    return;
+  }
   let child;
   try {
     child = spawnFn();
@@ -116,14 +131,7 @@ function startChild(res, display, spawnFn, onExit, kind = "lab") {
     return;
   }
   if (onExit) child.on("exit", onExit);
-  try {
-    startRun(display, child, kind);
-  } catch (e) {
-    try { child.kill("SIGKILL"); } catch { /* already gone */ }
-    const r = json({ error: String((e && e.message) || e) }, e.code === 409 ? 409 : 500);
-    res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
-    return;
-  }
+  startRun(display, child, kind);
   const r = json({ started: display });
   res.writeHead(r.code, { "Content-Type": r.type }).end(r.body);
 }

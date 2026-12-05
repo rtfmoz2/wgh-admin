@@ -4,7 +4,7 @@ All endpoints are `GET` and read-only except where noted. Errors are
 `{"error": "..."}` with a 4xx/5xx status. Every `POST` carries the
 startup token (`{"token": ...}`); a wrong or missing token is a 403.
 Starts are single-writer: a second start while one runs is a 409
-naming what's under way.
+naming what's under way. A refused start launches nothing.
 
 | Endpoint | What it answers |
 |---|---|
