@@ -41,7 +41,7 @@ function fixture({ extraLanes = 0 } = {}) {
     .run(r1, "2026-11-25T00:51:00+11:00", "mac", "ed-a", "ok", "2026-11-25T00:51Z", 360);
   db.close();
   const bin = path.join(root, "wgh-lab");
-  fs.writeFileSync(bin, "#!/bin/sh\nlog=\"$WGH_ADMIN_STUB_LOG\"\necho \"stub got: $*\" >>\"$log\"\ncase \" $* \" in\n*\" stop \"*) echo \"stub stop: $*\" >>\"$log\"; exit 0;;\n*\" -dry-run \"*) echo \"stub preview: $*\"; exit 0;;\n*) echo \"stub run: $*\" >>\"$log\"; exec sleep 60;;\nesac\n");
+  fs.writeFileSync(bin, "#!/bin/sh\nlog=\"$WGH_ADMIN_STUB_LOG\"\necho \"stub got: $*\" >>\"$log\"\ncase \" $* \" in\n*\" stop \"*) echo \"stub stop: $*\" >>\"$log\"; exit 0;;\n*\" fail-me \"*) echo \"9 11:22:10 [wgh-lab] FAIL hv1 is held by pid 4123\"; echo \"wgh-lab: held by another wgh-lab: hv1\" >&2; exit 1;;\n*\" -dry-run \"*) echo \"stub preview: $*\"; exit 0;;\n*) echo \"stub run: $*\" >>\"$log\"; exec sleep 60;;\nesac\n");
   fs.chmodSync(bin, 0o755);
   return { root, vms, dbFile, bin, log: path.join(root, "stub.log") };
 }

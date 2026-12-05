@@ -147,6 +147,7 @@ tr.picked td { background: var(--row-pick); }
 .missing { color: var(--bad); }
 .future { color: var(--muted); }
 .refused { color: var(--bad); }
+.run-failed { white-space: pre-line; overflow-wrap: anywhere; }
 .filters { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; margin: 0.5rem 0; }
 input, select {
   background: var(--input-bg);

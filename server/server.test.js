@@ -759,3 +759,109 @@ test("a refused start launches nothing", async (t) => {
     assert.deepEqual(launched.slice(1), [], url + " launched a refused command");
   }
 });
+
+// A stand-in wgh-lab with its own ending, for the run-outcome tests.
+function endingStub(script) {
+  const bin = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "wgh-admin-end-")), "wgh-lab");
+  fs.writeFileSync(bin, "#!/bin/sh\n" + script + "\n");
+  fs.chmodSync(bin, 0o755);
+  process.env.WGH_LAB_BIN = bin;
+}
+
+// Wait for the run to be over and return what /api/state says about it.
+async function outcome(base) {
+  for (let i = 0; i < 100; i++) {
+    const s = await (await fetch(base + "/api/state")).json();
+    if (!s.running && s.last) return s.last;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.fail("no outcome reported");
+}
+
+const runOutput = () => fs.readFileSync(path.join(process.env.WGH_VMS, "logs", "admin-run.log"), "utf8");
+
+test("a run the lab refuses is reported with the lab's own reason", async (t) => {
+  const { base, token } = await runnerServer(t);
+  endingStub([
+    "echo '9          11:22:10 [wgh-lab] lock the hosts'",
+    "echo '9          11:22:10 [wgh-lab] FAIL hv1 is held by pid 4123, wgh-lab build, since 11:20; wgh-lab stop, or wait for it'",
+    "echo 'wgh-lab: held by another wgh-lab: hv1' >&2",
+    "exit 1",
+  ].join("\n"));
+  await post(base, "/api/start", { command: "run", token });
+  const last = await outcome(base);
+  assert.equal(last.display, "wgh-lab run");
+  assert.equal(last.ok, false);
+  assert.equal(last.code, 1);
+  assert.equal(last.stopped, false);
+  assert.match(last.error, /hv1 is held by pid 4123/);
+  assert.match(last.error, /wgh-lab: held by another wgh-lab: hv1/);
+  assert.doesNotMatch(last.error, /lock the hosts/);
+
+  // The page's live feed carries the same record.
+  const ctl = new AbortController();
+  const events = await fetch(base + "/events", { signal: ctl.signal });
+  const { value } = await events.body.getReader().read();
+  ctl.abort();
+  assert.equal(JSON.parse(new TextDecoder().decode(value).replace(/^data: /, "")).last.error, last.error);
+});
+
+test("a failure with no marked lines reports the last output", async (t) => {
+  const { base, token } = await runnerServer(t);
+  endingStub("echo 'flag provided but not defined: -nope'; exit 2");
+  await post(base, "/api/start", { command: "run", token });
+  const last = await outcome(base);
+  assert.equal(last.code, 2);
+  assert.match(last.error, /flag provided but not defined/);
+});
+
+test("each run starts a fresh output file and a clean slate", async (t) => {
+  const { base, token } = await runnerServer(t);
+  endingStub("echo first-run; exit 1");
+  await post(base, "/api/start", { command: "run", token });
+  await outcome(base);
+  endingStub("echo second-run");
+  await post(base, "/api/start", { command: "check", token });
+  const last = await outcome(base);
+  assert.deepEqual([last.display, last.ok, last.code, last.error], ["wgh-lab check", true, 0, ""]);
+  assert.equal(runOutput(), "second-run\n");
+  endingStub("exec sleep 60");
+  await post(base, "/api/start", { command: "smoke", token });
+  assert.equal((await (await fetch(base + "/api/state")).json()).last, null);
+});
+
+test("a command that can't launch is reported", async (t) => {
+  const { base, token } = await runnerServer(t);
+  process.env.WGH_LAB_BIN = "/nonexistent/wgh-lab";
+  await post(base, "/api/start", { command: "run", token });
+  const last = await outcome(base);
+  assert.equal(last.ok, false);
+  assert.match(last.error, /can't launch.*ENOENT/);
+});
+
+test("a failed download is reported with curl's reason", async (t) => {
+  const { base, token } = await runnerServer(t);
+  fs.mkdirSync(process.env.WGH_LAB_CONFIG, { recursive: true });
+  // Port 1 refuses the connection, so this needs no network.
+  fs.writeFileSync(path.join(process.env.WGH_LAB_CONFIG, "sources.yaml"),
+    "cloud:\n  ed-a:\n    arm64:\n      image: http://127.0.0.1:1/ed-a-arm64.qcow2\n      sums: none\n");
+  const r = await post(base, "/api/images/fetch-file-start", { edition: "ed-a", arch: "arm64", token });
+  assert.equal(r.status, 200);
+  const last = await outcome(base);
+  assert.equal(last.ok, false);
+  assert.match(last.error, /^curl: /);
+});
+
+test("a run stopped from the page is not a failure", async (t) => {
+  const { base, token } = await runnerServer(t);
+  for (const force of [true, false]) {
+    // The stand-in "stop" ends the sleeping run the way each stop does.
+    endingStub('case " $* " in *" stop "*) [ -f "$0.pid" ] && kill $(cat "$0.pid"); exit 0;; esac\necho $$ >"$0.pid"; exec sleep 60');
+    await post(base, "/api/start", { command: "run", token });
+    await new Promise((r) => setTimeout(r, 300));
+    await post(base, "/api/stop", { token, force });
+    const last = await outcome(base);
+    assert.equal(last.stopped, true, "force " + force);
+    assert.equal(last.ok, false, "force " + force);
+  }
+});

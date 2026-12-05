@@ -55,6 +55,28 @@ function note(ok, name, detail) {
       body: JSON.stringify({ token: t, force: true }),
     }), token);
 
+    // A run that fails says why, on whatever stage the page is showing.
+    const start = (only) => page.evaluate(([t, only]) => fetch("/api/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: t, command: "connect", only }),
+    }).then((r) => r.json()), [token, only]);
+    await start("fail-me");
+    await page.waitForSelector(".content p.run-failed", { timeout: 15000 });
+    await page.click("ul.stages li:nth-child(1) a");
+    const failure = await page.textContent(".content p.run-failed");
+    note(/wgh-lab connect -only fail-me failed/.test(failure) && /hv1 is held by pid 4123/.test(failure), "failed run shows the reason", failure.replace(/\n/g, " / ").slice(0, 100));
+    // The next run clears it.
+    await start("ed-a");
+    await page.waitForSelector(".content p.run-failed", { state: "detached", timeout: 15000 });
+    note(true, "a new run clears the failure", "gone");
+    await page.evaluate((t) => fetch("/api/stop", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: t, force: true }),
+    }), token);
+    await page.click("ul.stages li:nth-child(5) a");
+
     // Runs tab lists recent runs.
     await page.click(".tabbar button:nth-child(3)");
     await page.waitForSelector(".content table tbody tr", { timeout: 15000 });
