@@ -67,6 +67,14 @@ async function startServer(port, envExtra = {}, fixtureOpts = {}) {
   };
   const srv = spawn(process.execPath, [path.join(ROOT, "server", "server.js")], { env, stdio: ["ignore", "pipe", "inherit"] });
   const dead = new Promise((r) => srv.on("exit", r));
+  // Node leaves children running when it exits, and specs leave through
+  // process.exit(), which skips their finally blocks. A leaked server
+  // holds the inherited stderr open and a piped run never finishes.
+  process.once("exit", () => srv.kill("SIGKILL"));
+  // Signals skip the exit event unless turned into a normal exit.
+  for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
+    process.once(signal, () => process.exit(code));
+  }
   // Read the actual port back: pass 0 for an ephemeral one and parse it
   // out of the startup line, so specs never fight over fixed ports.
   let actual = port;
