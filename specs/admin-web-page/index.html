@@ -781,7 +781,8 @@ no build step; a framework later if the page outgrows that, served by
   (<code>wgh-lab connect -only 'debian-13-*'</code>) and what it would do (the
   <code>jobs</code> dry run: machines per host).</li>
 <li><strong>Start:</strong> runs that command as a child process of <code>wgh-lab serve</code>, its
-  output going to the lab log as any run's does.</li>
+  step entries going to the lab log as any run's do and its console output
+  to <code>logs/admin-run.log</code>, from which the page says why a run failed.</li>
 <li><strong>Stop</strong> and <strong>Stop now:</strong> <code>wgh-lab stop</code> and <code>wgh-lab stop -force</code>.</li>
 <li><strong>One change at a time</strong> (the user, 28 November; per host since the
   <a href="../host-lock/">host lock</a>): at most one command

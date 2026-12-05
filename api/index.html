@@ -501,7 +501,15 @@
 <code>{"error": "..."}</code> with a 4xx/5xx status. Every <code>POST</code> carries the
 startup token (<code>{"token": ...}</code>); a wrong or missing token is a 403.
 Starts are single-writer: a second start while one runs is a 409
-naming what's under way.</p>
+naming what's under way. A refused start launches nothing.</p>
+<p><code>{"started": ...}</code> means the command was launched, not that it worked.
+How it ended is reported as <code>last</code> by <code>/api/state</code> and <code>/events</code>: <code>null</code>
+before the first run and while one is going, otherwise <code>{display,
+started, ended, ok, code, signal, stopped, error}</code>. <code>error</code> is empty on
+success, else the output lines marked as errors (<code>FAIL</code>, <code>wgh-lab:</code>,
+<code>curl:</code>), or the last lines, at most five. <code>stopped</code> marks a run stopped
+from the page. Each run's output is in <code>logs/admin-run.log</code> under the
+lab's state folder, overwritten at each start.</p>
 <table>
 <thead>
 <tr>
@@ -552,7 +560,7 @@ naming what's under way.</p>
 </tr>
 <tr>
 <td><code>GET /api/state</code></td>
-<td>The running command, if any: <code>{display, started}</code> or <code>{running: null}</code></td>
+<td><code>{running, last}</code>: the running command (<code>{display, started}</code> or <code>null</code>) and how the last one ended (above)</td>
 </tr>
 <tr>
 <td><code>POST /api/start</code></td>
@@ -608,7 +616,7 @@ naming what's under way.</p>
 </tr>
 <tr>
 <td><code>/events</code></td>
-<td>Server-sent tick every 2 s: <code>{"t","c" (rows),"m" (max id)}</code> plus the running command</td>
+<td>Server-sent tick every 2 s: <code>{"t","c" (rows),"m" (max id)}</code> plus <code>run</code> (the running command) and <code>last</code> (how the last one ended)</td>
 </tr>
 </tbody>
 </table>
