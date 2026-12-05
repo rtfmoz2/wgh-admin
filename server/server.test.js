@@ -725,3 +725,37 @@ test("verifyImage decides URL pins against the CHECKSUM file", async (t) => {
   assert.match(body.note, /distribution's CHECKSUM/);
   S.closeDbs();
 });
+
+test("a refused start launches nothing", async (t) => {
+  const { base, token } = await runnerServer(t);
+  fs.mkdirSync(process.env.WGH_LAB_CONFIG, { recursive: true });
+  fs.writeFileSync(path.join(process.env.WGH_LAB_CONFIG, "sources.yaml"),
+    "cloud:\n  ed-a:\n    arm64:\n      image: https://example.com/ed-a-arm64.qcow2\n      sums: none\n");
+  // Count every launch: both the lab children and the curl download look
+  // spawn up on child_process when they start.
+  const cp = require("node:child_process");
+  const real = cp.spawn;
+  const launched = [];
+  cp.spawn = (cmd, args, opts) => {
+    launched.push([path.basename(cmd), ...args].join(" "));
+    return real(cmd, args, opts);
+  };
+  t.after(() => { cp.spawn = real; });
+
+  let r = await post(base, "/api/start", { command: "run", token });
+  assert.equal(r.status, 200);
+  assert.equal(launched.length, 1);
+
+  for (const [url, fields] of [
+    ["/api/start", { command: "check" }],
+    ["/api/clean-start", { action: "clean" }],
+    ["/api/plan-start", { action: "delete", edition: "ed-a", host: "mac", arch: "arm64", purge: true }],
+    ["/api/images/fetch-start", { action: "fetch", host: "hv1" }],
+    ["/api/images/fetch-file-start", { edition: "ed-a", arch: "arm64" }],
+  ]) {
+    r = await post(base, url, { ...fields, token });
+    assert.equal(r.status, 409, url);
+    assert.match((await r.json()).error, /wgh-lab run is running/, url);
+    assert.deepEqual(launched.slice(1), [], url + " launched a refused command");
+  }
+});
